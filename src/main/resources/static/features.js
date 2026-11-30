@@ -167,7 +167,9 @@ async function loadTrash(page) {
         const data = await api('/api/documents/trash?page=' + page + '&size=' + DOCS_PAGE_SIZE);
         const tbody = $('trashTable').querySelector('tbody');
         tbody.textContent = '';
-        (data.documents || []).forEach((doc) => {
+        const docs = data.documents || [];
+        toggleEmpty('trashEmpty', docs.length > 0);
+        docs.forEach((doc) => {
             const row = document.createElement('tr');
             const select = document.createElement('td');
             const checkbox = document.createElement('input');
@@ -182,7 +184,7 @@ async function loadTrash(page) {
             const visibility = document.createElement('td');
             visibility.textContent = doc.visibility;
             const status = document.createElement('td');
-            status.textContent = doc.status === 'approved' ? '已发布' : doc.status === 'pending' ? '待审批' : '已驳回';
+            status.appendChild(statusBadge(doc.status));
             const version = document.createElement('td');
             version.textContent = 'v' + doc.version;
             const deletedAt = document.createElement('td');

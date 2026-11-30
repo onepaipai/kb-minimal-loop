@@ -21,7 +21,7 @@ function toggleTheme() {
 function syncThemeButton(theme) {
     const button = $('themeBtn');
     if (button) {
-        button.textContent = theme === 'dark' ? '☀ 浅色' : '☾ 深色';
+        button.textContent = theme === 'dark' ? '浅色模式' : '深色模式';
         button.setAttribute('aria-label', theme === 'dark' ? '切换到浅色主题' : '切换到深色主题');
     }
 }

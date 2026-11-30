@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#16233a">
-<meta name="description" content="企业知识库：文档入库、检索问答、标准答案与知识盲区看板">
+<meta name="description" content="企业知识库管理平台：文档、问答与审批">
 <title>企业知识库</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23206bc4'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='16' fill='white'%3EKB%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="tabler.min.css">
@@ -16,12 +16,7 @@
   <div class="login-brand">
     <div class="login-logo">KB</div>
     <h1>企业知识库</h1>
-    <p class="login-brand-sub">企业私有文档与代码知识库</p>
-    <ul class="login-features">
-      <li>私有文档检索，问答带资料来源引用</li>
-      <li>代码知识库，按方法切块精准定位</li>
-      <li>部门权限隔离，文档只对指定部门可见</li>
-    </ul>
+    <p class="login-brand-sub">企业文档与知识管理</p>
   </div>
   <div class="login-form-wrap">
     <div class="card login-card">
@@ -55,30 +50,45 @@
       <span class="brand-mark">KB</span>
       <span class="brand-text">
         <span class="brand-name">企业知识库</span>
-        <span class="brand-sub">Enterprise KB</span>
+        <span class="brand-sub">知识库管理平台</span>
       </span>
     </div>
-    <button id="newSessionBtn" type="button" class="btn btn-primary w-100"><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>新对话</button>
-    <button id="batchDeleteSessionsBtn" type="button" class="btn btn-outline-danger btn-sm w-100 mt-1">批量删除会话</button>
+    <button id="newSessionBtn" type="button" class="btn btn-outline-light w-100">新对话</button>
+    <button id="batchDeleteSessionsBtn" type="button" class="btn btn-ghost-danger btn-sm w-100 mt-1">批量删除会话</button>
     <button id="exportSessionsBtn" type="button" class="btn btn-outline-secondary btn-sm w-100 mt-1">导出问答记录</button>
     <div class="sidebar-section-label">最近对话</div>
     <nav id="sessionList" class="session-list"></nav>
     <div class="sidebar-nav">
+      <div class="nav-group">
+        <div class="nav-group-title">工作台</div>
       <button type="button" class="sidebar-link active" data-view="dashboard"><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>总览</button>
-      <button type="button" class="sidebar-link" data-view="chat"><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12v8H6l-4 3z"/></svg>智能问答</button>
+      <button type="button" class="sidebar-link" data-view="chat"><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12v8H6l-4 3z"/></svg>问答</button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">知识管理</div>
       <button type="button" class="sidebar-link" data-view="manage"><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h7l3 3v9H3z"/><path d="M10 2v3h3"/></svg>文档管理</button>
       <button type="button" class="sidebar-link" data-view="trash" id="trashNavBtn" hidden><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h10M6 5V3h4v2M5 7v5M8 7v5M11 7v5"/><path d="M4 5l.7 9h6.6L12 5"/></svg>回收站</button>
       <button type="button" class="sidebar-link" data-view="entries" id="entriesNavBtn" hidden><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2h10v12H3z"/><path d="M6 6h4M6 9h4"/></svg>知识条目</button>
       <button type="button" class="sidebar-link" data-view="faq" id="faqNavBtn" hidden><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.5 6a1.5 1.5 0 1 1 2 1.4c-.6.3-1 .7-1 1.6"/><path d="M8 11h.01"/></svg>标准答案</button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">运营管理</div>
       <button type="button" class="sidebar-link" data-view="notifications"><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6a4 4 0 0 1 8 0v4l1 2H3l1-2z"/><path d="M6.5 14h3"/></svg>通知 <span id="notifBadge" class="badge bg-red" hidden></span></button>
       <button type="button" class="sidebar-link" data-view="approval" id="approvalNavBtn" hidden><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8l3 3 7-7"/><circle cx="8" cy="8" r="6"/></svg>审批</button>
-      <button type="button" class="sidebar-link" data-view="miss" id="missNavBtn" hidden><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 5v3M8 11h.01"/></svg>知识盲区</button>
+      <button type="button" class="sidebar-link" data-view="miss" id="missNavBtn" hidden><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 5v3M8 11h.01"/></svg>未命中问题</button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">系统管理</div>
       <button type="button" class="sidebar-link" data-view="departments" id="deptNavBtn" hidden><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="4" height="3" rx="1"/><rect x="2" y="11" width="4" height="3" rx="1"/><rect x="10" y="11" width="4" height="3" rx="1"/><path d="M8 5v3M4 11v-3h8v3"/></svg>部门管理</button>
       <button type="button" class="sidebar-link" data-view="audit" id="auditNavBtn" hidden><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2h8v12H4z"/><path d="M6 5h4M6 8h4M6 11h2"/></svg>审计日志</button>
       <button type="button" class="sidebar-link" data-view="admin" id="adminNavBtn" hidden><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5" r="2.5"/><path d="M3 14c0-3 2.5-5 5-5s5 2 5 5"/></svg>用户管理</button>
       <button type="button" class="sidebar-link" data-view="apikeys" id="apikeysNavBtn" hidden><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="8" r="2.5"/><path d="M7.5 8H14M11 6l2 2-2 2"/></svg>API 密钥</button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">个人</div>
       <button type="button" class="sidebar-link" data-view="password"><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>改密码</button>
       <button type="button" class="sidebar-link" data-view="starred"><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2l1.8 3.7 4.2.6-3 3 .7 4.1L8 11.5 4.3 13.4l.7-4.1-3-3 4.2-.6z"/></svg>我的收藏</button>
+      </div>
     </div>
     <div class="sidebar-user">
       <span class="user-avatar" id="userAvatar"></span>
@@ -92,11 +102,22 @@
       <button id="menuBtn" type="button" class="btn btn-outline-secondary btn-sm d-md-none" aria-label="打开导航" aria-expanded="false"><svg class="kb-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 4h12M2 8h12M2 12h12"/></svg></button>
       <span id="viewTitle" class="topbar-title">总览</span>
       <span id="deptBadge" class="badge bg-blue-lt ms-auto" hidden></span>
-      <button id="themeBtn" type="button" class="btn btn-ghost-secondary btn-sm ms-2">☾ 深色</button>
+      <button id="themeBtn" type="button" class="btn btn-ghost-secondary btn-sm ms-2">深色模式</button>
     </div>
     <div id="message" class="alert alert-info m-3 mb-0" role="alert" hidden></div>
 
     <section id="dashboardView" class="page-view">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">总览</h1>
+          <p class="page-desc">知识库运行概况，数据来自真实接口。</p>
+        </div>
+        <div class="page-actions">
+          <button id="quickAskBtn" type="button" class="btn btn-primary">开始问答</button>
+          <button id="quickUploadBtn" type="button" class="btn btn-outline-secondary">上传文档</button>
+          <button id="quickDocsBtn" type="button" class="btn btn-outline-secondary">文档清单</button>
+        </div>
+      </div>
       <div class="stat-grid">
         <div class="card stat-card">
           <div class="card-body">
@@ -124,7 +145,7 @@
         </div>
         <div class="card stat-card" id="statPendingCard" hidden>
           <div class="card-body">
-            <div class="stat-num" id="statPending">—</div>
+            <div class="stat-num stat-num-warn" id="statPending">—</div>
             <div class="stat-label">待审批文档</div>
           </div>
         </div>
@@ -147,16 +168,6 @@
       </div>
       <div class="card">
         <div class="card-header">
-          <h2 class="card-title">快捷操作</h2>
-        </div>
-        <div class="card-body quick-actions">
-          <button id="quickAskBtn" type="button" class="btn btn-primary">开始问答</button>
-          <button id="quickUploadBtn" type="button" class="btn btn-outline-primary">上传文档</button>
-          <button id="quickDocsBtn" type="button" class="btn btn-outline-primary">查看文档清单</button>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-header">
           <h2 class="card-title">最近入库文档</h2>
         </div>
         <div class="card-body">
@@ -165,6 +176,7 @@
               <thead><tr><th>文件</th><th>块数</th><th>可见性</th></tr></thead>
               <tbody></tbody>
             </table>
+            <div id="recentDocsEmpty" class="state-empty" hidden>还没有入库文档，点右上角“上传文档”开始。</div>
           </div>
         </div>
       </div>
@@ -172,14 +184,17 @@
 
     <section id="chatView" class="chat-view" hidden>
       <div class="chat-intro">
-        <h2>智能问答</h2>
+        <h2>问答</h2>
         <p class="text-secondary mb-0">基于已入库的企业文档与代码回答，回答带资料来源引用；历史记录只用于理解指代，不作为回答依据。</p>
       </div>
       <div id="messages" class="messages"></div>
-      <div class="suggest-chips" id="suggestChips">
-        <button type="button" class="btn btn-outline-secondary btn-sm">请假超过3天找谁批？</button>
+      <div class="suggest-area">
+        <div class="suggest-label">常用问题</div>
+        <div class="suggest-chips" id="suggestChips">
+          <button type="button" class="btn btn-outline-secondary btn-sm">请假超过3天找谁批？</button>
         <button type="button" class="btn btn-outline-secondary btn-sm">高铁能报多少钱？</button>
-        <button type="button" class="btn btn-outline-secondary btn-sm">差旅报销多久内提交？</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm">差旅报销多久内提交？</button>
+        </div>
       </div>
       <div class="composer">
         <details class="composer-options">
@@ -205,7 +220,7 @@
           <textarea id="question" class="form-control" rows="2" required placeholder="输入问题，Enter 发送，Shift+Enter 换行"></textarea>
           <button type="submit" class="btn btn-primary">发送</button>
           <button id="stopAskBtn" type="button" class="btn btn-outline-danger" hidden>停止生成</button>
-          <button id="searchOnlyBtn" type="button" class="btn btn-outline-secondary">仅搜索</button>
+          <button id="searchOnlyBtn" type="button" class="btn btn-outline-secondary">只检索</button>
         </form>
       </div>
     </section>
@@ -242,21 +257,36 @@
             <h2 class="card-title">已入库文档</h2>
           </div>
           <div class="card-body">
-            <div class="d-flex align-items-center gap-2 mb-3">
-              <button id="refreshDocsBtn" type="button" class="btn btn-outline-secondary btn-sm">刷新</button>
-              <button id="exportDocsBtn" type="button" class="btn btn-ghost-secondary btn-sm">导出 CSV</button>
-              <input id="batchVisibilityInput" class="form-control form-control-sm" style="max-width:140px" placeholder="目标可见性">
-              <button id="batchVisibilityBtn" type="button" class="btn btn-outline-secondary btn-sm">批量改可见性</button>
-              <button id="batchDeleteDocsBtn" type="button" class="btn btn-outline-danger btn-sm">批量删除</button>
-              <button id="prevPageBtn" type="button" class="btn btn-outline-secondary btn-sm">上一页</button>
-              <button id="nextPageBtn" type="button" class="btn btn-outline-secondary btn-sm">下一页</button>
-              <span id="pageInfo" class="text-secondary"></span>
+            <div class="toolbar">
+              <div class="toolbar-group">
+                <select id="docsStatusFilter" class="form-select form-select-sm" style="max-width:130px" aria-label="按状态筛选">
+                  <option value="">全部状态</option>
+                  <option value="approved">已发布</option>
+                  <option value="pending">待审批</option>
+                  <option value="rejected">已驳回</option>
+                </select>
+                <button id="refreshDocsBtn" type="button" class="btn btn-outline-secondary btn-sm">刷新</button>
+              </div>
+              <div class="toolbar-group">
+                <button id="exportDocsBtn" type="button" class="btn btn-ghost-secondary btn-sm">导出 CSV</button>
+                <input id="batchVisibilityInput" class="form-control form-control-sm" style="max-width:140px" placeholder="目标可见性">
+                <button id="batchVisibilityBtn" type="button" class="btn btn-outline-secondary btn-sm">批量改可见性</button>
+                <button id="batchDeleteDocsBtn" type="button" class="btn btn-outline-danger btn-sm">批量删除</button>
+              </div>
             </div>
             <div class="table-responsive">
               <table id="docsTable" class="table table-vcenter">
                 <thead><tr><th></th><th>文件</th><th>块数</th><th>可见性</th><th>状态</th><th>版本</th><th>操作</th></tr></thead>
                 <tbody></tbody>
               </table>
+              <div id="docsEmpty" class="state-empty" hidden>当前条件下没有文档。调整筛选或上传新文档。</div>
+            </div>
+            <div class="table-foot">
+              <span id="pageInfo" class="text-secondary"></span>
+              <div class="toolbar-group">
+                <button id="prevPageBtn" type="button" class="btn btn-outline-secondary btn-sm">上一页</button>
+                <button id="nextPageBtn" type="button" class="btn btn-outline-secondary btn-sm">下一页</button>
+              </div>
             </div>
           </div>
         </div>
@@ -271,19 +301,28 @@
           </div>
           <div class="card-body">
             <p class="text-secondary small">移入回收站的文档不会参与问答和正常清单。恢复会保留删除前状态，永久删除不可恢复。</p>
-            <div class="d-flex align-items-center gap-2 mb-3">
-              <button id="refreshTrashBtn" type="button" class="btn btn-outline-secondary btn-sm">刷新</button>
-              <button id="batchRestoreTrashBtn" type="button" class="btn btn-primary btn-sm">批量恢复</button>
-              <button id="batchPurgeTrashBtn" type="button" class="btn btn-outline-danger btn-sm" hidden>批量永久删除</button>
-              <button id="prevTrashBtn" type="button" class="btn btn-outline-secondary btn-sm">上一页</button>
-              <button id="nextTrashBtn" type="button" class="btn btn-outline-secondary btn-sm">下一页</button>
-              <span id="trashPageInfo" class="text-secondary"></span>
+            <div class="toolbar">
+              <div class="toolbar-group">
+                <button id="refreshTrashBtn" type="button" class="btn btn-outline-secondary btn-sm">刷新</button>
+              </div>
+              <div class="toolbar-group">
+                <button id="batchRestoreTrashBtn" type="button" class="btn btn-outline-primary btn-sm">批量恢复</button>
+                <button id="batchPurgeTrashBtn" type="button" class="btn btn-outline-danger btn-sm" hidden>批量永久删除</button>
+              </div>
             </div>
             <div class="table-responsive">
               <table id="trashTable" class="table table-vcenter">
                 <thead><tr><th></th><th>文件</th><th>块数</th><th>可见性</th><th>原状态</th><th>版本</th><th>删除时间</th><th>删除人</th><th>操作</th></tr></thead>
                 <tbody></tbody>
               </table>
+              <div id="trashEmpty" class="state-empty" hidden>回收站是空的。</div>
+            </div>
+            <div class="table-foot">
+              <span id="trashPageInfo" class="text-secondary"></span>
+              <div class="toolbar-group">
+                <button id="prevTrashBtn" type="button" class="btn btn-outline-secondary btn-sm">上一页</button>
+                <button id="nextTrashBtn" type="button" class="btn btn-outline-secondary btn-sm">下一页</button>
+              </div>
             </div>
           </div>
         </div>
@@ -560,7 +599,7 @@
             <h2 class="card-title">标准答案</h2>
           </div>
           <div class="card-body">
-            <p class="text-secondary">命中后问答直接返回这里的答案，不走检索不调模型；问题原文一致或包含任一关键词即命中。差评回答与知识盲区都可直接转成标准答案。</p>
+            <p class="text-secondary">命中后问答直接返回这里的答案，不走检索不调模型；问题原文一致或包含任一关键词即命中。差评回答与未命中问题都可直接转成标准答案。</p>
             <form id="faqForm">
               <div class="row g-2">
                 <div class="col-md-4">
@@ -619,7 +658,7 @@
       <div class="manage-inner">
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">知识盲区（没答上的问题）</h2>
+            <h2 class="card-title">未命中问题</h2>
           </div>
           <div class="card-body">
             <div class="d-flex align-items-center gap-2 mb-3">

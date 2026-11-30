@@ -196,7 +196,9 @@ async function loadDashboard() {
         $('statChunks').textContent = data.total > (data.documents || []).length ? chunks + '+' : chunks;
         const tbody = $('recentDocsTable').querySelector('tbody');
         tbody.textContent = '';
-        (data.documents || []).slice(0, 5).forEach((doc) => {
+        const docs = data.documents || [];
+        toggleEmpty('recentDocsEmpty', docs.length > 0);
+        docs.slice(0, 5).forEach((doc) => {
             const row = document.createElement('tr');
             const source = document.createElement('td');
             source.textContent = doc.source;
@@ -385,11 +387,14 @@ function messageElement(message) {
     }
     const meta = document.createElement('div');
     meta.className = 'msg-meta';
-    meta.textContent = message.role === 'user' ? '我' : '知识库助手';
+    meta.textContent = message.role === 'user' ? '我' : '回答';
     const bubble = document.createElement('div');
     bubble.className = 'msg-bubble';
     const text = document.createElement('div');
     text.className = 'msg-text';
+    if (message.role === 'assistant') {
+        text.setAttribute('aria-live', 'polite');
+    }
     text.textContent = message.text;
     bubble.appendChild(text);
     if (message.role === 'assistant' && message.hits && message.hits.length > 0) {
@@ -404,12 +409,12 @@ function messageElement(message) {
         const up = document.createElement('button');
         up.type = 'button';
         up.className = 'btn btn-ghost-secondary btn-sm fb-btn';
-        up.textContent = '👍 有用';
+        up.textContent = '有用';
         up.addEventListener('click', () => submitFeedback(wrap, up, true));
         const down = document.createElement('button');
         down.type = 'button';
         down.className = 'btn btn-ghost-secondary btn-sm fb-btn';
-        down.textContent = '👎 没用';
+        down.textContent = '没用';
         down.addEventListener('click', () => submitFeedback(wrap, down, false));
         feedback.append(up, down);
         const copy = document.createElement('button');
@@ -421,7 +426,7 @@ function messageElement(message) {
         const retry = document.createElement('button');
         retry.type = 'button';
         retry.className = 'btn btn-ghost-secondary btn-sm';
-        retry.textContent = '重新生成';
+        retry.textContent = '再次提问';
         retry.addEventListener('click', () => regenerateAnswer(wrap));
         feedback.appendChild(retry);
         const star = document.createElement('button');
@@ -497,6 +502,7 @@ async function submitFeedback(wrap, button, helpful) {
     try {
         await api('/api/feedback', { method: 'POST', body: { question, answer, helpful } });
         wrap.querySelectorAll('.feedback-row .fb-btn').forEach((b) => { b.disabled = true; });
+        button.textContent = '已记录';
         button.classList.add('btn-primary');
         button.classList.remove('btn-outline-secondary');
     } catch (e) {
@@ -522,7 +528,20 @@ function renderMessages() {
 function renderHitsInto(container, hits) {
     container.textContent = '';
     container.classList.add('hits');
-    (hits || []).forEach((hit) => {
+    const references = hits || [];
+    container.hidden = references.length === 0;
+    if (references.length === 0) {
+        return;
+    }
+    const heading = document.createElement('div');
+    heading.className = 'hits-heading';
+    heading.textContent = '参考资料（' + references.length + '）';
+    const hint = document.createElement('span');
+    hint.className = 'hits-hint';
+    hint.textContent = '可查看原文核对';
+    heading.appendChild(hint);
+    container.appendChild(heading);
+    references.forEach((hit) => {
         const block = document.createElement('details');
         block.className = 'hit';
         const summary = document.createElement('summary');
@@ -533,10 +552,7 @@ function renderHitsInto(container, hits) {
         const source = document.createElement('span');
         source.className = 'hit-source';
         source.textContent = hit.source;
-        const score = document.createElement('span');
-        score.className = 'hit-score';
-        score.textContent = '综合分 ' + hit.score.toFixed(3);
-        summary.append(badge, source, score);
+        summary.append(badge, source);
         const jump = document.createElement('button');
         jump.type = 'button';
         jump.className = 'btn btn-ghost-secondary btn-sm hit-jump';
@@ -628,6 +644,8 @@ function fetchAskStream(request, signal) {
 function appendHitsContainer(bubble) {
     const hits = document.createElement('div');
     hits.className = 'hits';
+    hits.hidden = true;
+    hits.setAttribute('aria-live', 'polite');
     bubble.appendChild(hits);
     return hits;
 }
@@ -715,8 +733,9 @@ async function askStream(request, bubble, signal) {
     } catch (e) {
         if (e.name === 'AbortError') {
             reader.cancel().catch(() => {});
+            textEl.classList.remove('typing');
+            textEl.classList.add('state-stopped');
             if (!firstToken) {
-                textEl.classList.remove('typing');
                 textEl.textContent = '已停止生成';
             }
             return { answer, hits, stopped: true };
@@ -738,8 +757,8 @@ async function askStream(request, bubble, signal) {
 
 /* ---------------- 视图切换 ---------------- */
 
-const VIEW_TITLES = { dashboard: '总览', chat: '智能问答', manage: '文档管理', trash: '回收站', entries: '知识条目',
-    faq: '标准答案', notifications: '通知', approval: '审批', miss: '知识盲区', departments: '部门管理',
+const VIEW_TITLES = { dashboard: '总览', chat: '问答', manage: '文档管理', trash: '回收站', entries: '知识条目',
+    faq: '标准答案', notifications: '通知', approval: '审批', miss: '未命中问题', departments: '部门管理',
     audit: '审计日志', admin: '用户管理', apikeys: 'API 密钥', password: '改密码', starred: '我的收藏' };
 
 function showView(name) {
@@ -791,13 +810,67 @@ function showView(name) {
 
 /* ---------------- 文档清单 / 上传 / 用户 ---------------- */
 
+/** 文档状态统一 Badge：pending 待审批、rejected 已驳回、其余按已发布显示。 */
+function statusBadge(status) {
+    const badge = document.createElement('span');
+    const labels = { pending: '待审批', rejected: '已驳回' };
+    const classes = { pending: 'bg-warning-lt', rejected: 'bg-red-lt' };
+    badge.className = 'badge ' + (classes[status] || 'bg-success-lt');
+    badge.textContent = labels[status] || '已发布';
+    return badge;
+}
+
+/** 空状态提示：rows 为空时显示占位说明，否则隐藏。 */
+function toggleEmpty(emptyId, hasRows) {
+    const empty = $(emptyId);
+    if (empty) {
+        empty.hidden = hasRows;
+    }
+}
+
+function roleBadge(role) {
+    const badge = document.createElement('span');
+    const classes = { ADMIN: 'bg-blue-lt', DEPT_ADMIN: 'bg-purple-lt', EDITOR: 'bg-yellow-lt', USER: 'bg-secondary-lt' };
+    badge.className = 'badge ' + (classes[role] || 'bg-secondary-lt');
+    badge.textContent = role || '—';
+    return badge;
+}
+
+function enabledBadge(enabled, activeText, inactiveText) {
+    const badge = document.createElement('span');
+    badge.className = 'badge ' + (enabled ? 'bg-success-lt' : 'bg-secondary-lt');
+    badge.textContent = enabled ? activeText : inactiveText;
+    return badge;
+}
+
+function softBadge(text, className) {
+    const badge = document.createElement('span');
+    badge.className = 'badge ' + (className || 'bg-secondary-lt');
+    badge.textContent = text || '—';
+    return badge;
+}
+
+function appendEmptyRow(tbody, colspan, text) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = colspan;
+    cell.className = 'table-empty';
+    cell.textContent = text;
+    row.appendChild(cell);
+    tbody.appendChild(row);
+}
+
 async function loadDocuments(page) {
     docsPage = page;
+    const filter = $('docsStatusFilter');
+    const statusQuery = filter && filter.value ? '&status=' + encodeURIComponent(filter.value) : '';
     try {
-        const data = await api('/api/documents?page=' + page + '&size=' + DOCS_PAGE_SIZE);
+        const data = await api('/api/documents?page=' + page + '&size=' + DOCS_PAGE_SIZE + statusQuery);
         const tbody = $('docsTable').querySelector('tbody');
         tbody.textContent = '';
-        (data.documents || []).forEach((doc) => {
+        const docs = data.documents || [];
+        toggleEmpty('docsEmpty', docs.length > 0);
+        docs.forEach((doc) => {
             const row = document.createElement('tr');
             const select = document.createElement('td');
             const checkbox = document.createElement('input');
@@ -814,8 +887,8 @@ async function loadDocuments(page) {
             chunks.textContent = doc.chunks;
             const visibility = document.createElement('td');
             visibility.textContent = doc.visibility;
-            const status = document.createElement('td');
-            status.textContent = doc.status === 'pending' ? '待审批' : doc.status === 'rejected' ? '已驳回' : '已发布';
+            const statusCell = document.createElement('td');
+            statusCell.appendChild(statusBadge(doc.status));
             const version = document.createElement('td');
             version.textContent = 'v' + doc.version;
             const action = document.createElement('td');
@@ -857,7 +930,7 @@ async function loadDocuments(page) {
                 compare.addEventListener('click', () => openVersionCompare(doc.source, doc.version));
                 action.appendChild(compare);
             }
-            row.append(select, source, chunks, visibility, status, version, action);
+            row.append(select, source, chunks, visibility, statusCell, version, action);
             tbody.appendChild(row);
         });
         const totalPages = Math.max(1, Math.ceil(data.total / DOCS_PAGE_SIZE));
@@ -924,12 +997,15 @@ async function loadUsers() {
         const users = await api('/api/admin/users');
         const tbody = $('usersTable').querySelector('tbody');
         tbody.textContent = '';
+        if (users.length === 0) {
+            appendEmptyRow(tbody, 4, '暂无用户');
+        }
         users.forEach((user) => {
             const row = document.createElement('tr');
             const name = document.createElement('td');
             name.textContent = user.username;
             const role = document.createElement('td');
-            role.textContent = user.role;
+            role.appendChild(roleBadge(user.role));
             const department = document.createElement('td');
             department.textContent = user.department || '—';
             const created = document.createElement('td');
@@ -950,19 +1026,27 @@ async function loadNotifications(page) {
         const data = await api('/api/notifications?page=' + page + '&size=' + DOCS_PAGE_SIZE);
         const listEl = $('notifList');
         listEl.textContent = '';
-        (data.notifications || []).forEach((n) => {
+        const notifications = data.notifications || [];
+        if (notifications.length === 0) {
+            const empty = document.createElement('li');
+            empty.className = 'list-group-item table-empty';
+            empty.textContent = '暂无通知';
+            listEl.appendChild(empty);
+        }
+        notifications.forEach((n) => {
             const item = document.createElement('li');
             item.className = 'list-group-item' + (n.read ? '' : ' list-group-item-warning');
             if (!n.read) {
                 item.style.cursor = 'pointer';
             }
             const title = document.createElement('div');
+            title.className = 'item-title';
             title.textContent = (n.read ? '' : '● ') + n.title;
             const body = document.createElement('div');
-            body.className = 'text-secondary';
+            body.className = 'item-meta';
             body.textContent = n.body || '';
             const time = document.createElement('div');
-            time.className = 'text-secondary';
+            time.className = 'item-meta';
             time.textContent = n.createdAt ? n.createdAt.slice(0, 19).replace('T', ' ') : '';
             item.append(title, body, time);
             if (!n.read) {
@@ -1002,6 +1086,9 @@ async function loadApiKeys() {
         const keys = await api('/api/admin/api-keys');
         const tbody = $('apiKeysTable').querySelector('tbody');
         tbody.textContent = '';
+        if (keys.length === 0) {
+            appendEmptyRow(tbody, 8, '暂无 API 密钥');
+        }
         keys.forEach((k) => {
             const row = document.createElement('tr');
             const name = document.createElement('td');
@@ -1009,7 +1096,7 @@ async function loadApiKeys() {
             const owner = document.createElement('td');
             owner.textContent = k.username;
             const scope = document.createElement('td');
-            scope.textContent = k.scope === 'ask' ? '仅问答' : '全部';
+            scope.appendChild(softBadge(k.scope === 'ask' ? '仅问答' : '全部', k.scope === 'ask' ? 'bg-blue-lt' : 'bg-secondary-lt'));
             const expires = document.createElement('td');
             expires.textContent = k.expiresAt ? k.expiresAt.slice(0, 19).replace('T', ' ') : '永久';
             const created = document.createElement('td');
@@ -1017,8 +1104,13 @@ async function loadApiKeys() {
             const lastUsed = document.createElement('td');
             lastUsed.textContent = k.lastUsedAt ? k.lastUsedAt.slice(0, 19).replace('T', ' ') : '从未使用';
             const status = document.createElement('td');
-            status.textContent = k.revoked ? '已吊销'
-                : (k.expiresAt && new Date(k.expiresAt) <= new Date() ? '已过期' : '有效');
+            if (k.revoked) {
+                status.appendChild(softBadge('已吊销', 'bg-red-lt'));
+            } else if (k.expiresAt && new Date(k.expiresAt) <= new Date()) {
+                status.appendChild(softBadge('已过期', 'bg-warning-lt'));
+            } else {
+                status.appendChild(softBadge('有效', 'bg-success-lt'));
+            }
             const action = document.createElement('td');
             if (!k.revoked) {
                 const revoke = document.createElement('button');
@@ -1056,7 +1148,11 @@ async function loadPending() {
         const data = await api('/api/documents?status=pending&page=0&size=100');
         const tbody = $('approvalTable').querySelector('tbody');
         tbody.textContent = '';
-        (data.documents || []).forEach((doc) => {
+        const pendingDocs = data.documents || [];
+        if (pendingDocs.length === 0) {
+            appendEmptyRow(tbody, 6, '暂无待审批文档');
+        }
+        pendingDocs.forEach((doc) => {
             const row = document.createElement('tr');
             const select = document.createElement('td');
             const checkbox = document.createElement('input');
@@ -1118,6 +1214,9 @@ async function loadDepartments() {
         const departments = await api('/api/admin/departments');
         const tbody = $('departmentsTable').querySelector('tbody');
         tbody.textContent = '';
+        if (departments.length === 0) {
+            appendEmptyRow(tbody, 4, '暂无部门');
+        }
         departments.forEach((dept) => {
             const row = document.createElement('tr');
             const code = document.createElement('td');
@@ -1160,7 +1259,11 @@ async function loadAuditLogs(page) {
         const data = await api('/api/admin/audit-logs?page=' + page + '&size=20');
         const tbody = $('auditTable').querySelector('tbody');
         tbody.textContent = '';
-        (data.logs || []).forEach((entry) => {
+        const logs = data.logs || [];
+        if (logs.length === 0) {
+            appendEmptyRow(tbody, 5, '暂无审计日志');
+        }
+        logs.forEach((entry) => {
             const row = document.createElement('tr');
             const time = document.createElement('td');
             time.textContent = entry.createdAt ? entry.createdAt.slice(0, 19).replace('T', ' ') : '—';
@@ -1213,6 +1316,9 @@ async function loadEntries() {
         $('entriesInfo').textContent = '共 ' + entries.length + ' 条';
         const tbody = $('entriesTable').querySelector('tbody');
         tbody.textContent = '';
+        if ((entries || []).length === 0) {
+            appendEmptyRow(tbody, 8, '暂无知识条目');
+        }
         (entries || []).forEach((entry) => {
             const row = document.createElement('tr');
             const select = document.createElement('td');
@@ -1232,7 +1338,7 @@ async function loadEntries() {
             const visibility = document.createElement('td');
             visibility.textContent = entry.visibility;
             const status = document.createElement('td');
-            status.textContent = statusText(entry.status);
+            status.appendChild(statusBadge(entry.status));
             const updated = document.createElement('td');
             updated.textContent = entry.updatedAt ? entry.updatedAt.slice(0, 19).replace('T', ' ') : '—';
             const action = document.createElement('td');
@@ -1346,6 +1452,9 @@ async function loadFaqs() {
         $('faqInfo').textContent = '共 ' + faqs.length + ' 条';
         const tbody = $('faqTable').querySelector('tbody');
         tbody.textContent = '';
+        if ((faqs || []).length === 0) {
+            appendEmptyRow(tbody, 7, '暂无标准答案');
+        }
         (faqs || []).forEach((faq) => {
             const row = document.createElement('tr');
             const select = document.createElement('td');
@@ -1361,7 +1470,7 @@ async function loadFaqs() {
             const department = document.createElement('td');
             department.textContent = faq.department;
             const status = document.createElement('td');
-            status.textContent = faqStatusText(faq.enabled);
+            status.appendChild(enabledBadge(faq.enabled, '启用中', '已停用'));
             const updated = document.createElement('td');
             updated.textContent = faq.updatedAt ? faq.updatedAt.slice(0, 19).replace('T', ' ') : '—';
             const action = document.createElement('td');
@@ -1499,6 +1608,9 @@ async function loadMissStats() {
         const stats = await api('/api/admin/miss-stats' + query);
         const tbody = $('missTable').querySelector('tbody');
         tbody.textContent = '';
+        if ((stats || []).length === 0) {
+            appendEmptyRow(tbody, 4, '还没有没答上的问题。');
+        }
         (stats || []).forEach((stat) => {
             const row = document.createElement('tr');
             const question = document.createElement('td');
@@ -1522,15 +1634,6 @@ async function loadMissStats() {
             row.append(question, count, last, action);
             tbody.appendChild(row);
         });
-        if ((stats || []).length === 0) {
-            const emptyRow = document.createElement('tr');
-            const emptyCell = document.createElement('td');
-            emptyCell.colSpan = 4;
-            emptyCell.className = 'text-secondary';
-            emptyCell.textContent = '还没有没答上的问题。';
-            emptyRow.appendChild(emptyCell);
-            tbody.appendChild(emptyRow);
-        }
     } catch (e) {
         showMessage(e.message);
     }
@@ -1732,6 +1835,7 @@ async function pollIngestJob(jobId) {
 }
 
 $('refreshDocsBtn').addEventListener('click', () => loadDocuments(docsPage));
+$('docsStatusFilter').addEventListener('change', () => loadDocuments(0));
 $('batchDeleteDocsBtn').addEventListener('click', () => batchDeleteDocuments());
 $('refreshTrashBtn').addEventListener('click', () => loadTrash(trashPage));
 $('batchRestoreTrashBtn').addEventListener('click', () => batchRestoreTrash());
