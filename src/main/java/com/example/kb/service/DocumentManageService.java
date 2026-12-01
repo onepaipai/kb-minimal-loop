@@ -7,71 +7,80 @@ import com.example.kb.common.Visibility;
 import com.example.kb.dto.DeleteDocumentResponse;
 import com.example.kb.dto.DocumentListResponse;
 import com.example.kb.dto.DocumentSummary;
+import com.example.kb.dto.DocumentTrashListResponse;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.store.embedding.EmbeddingStore;
-import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 知识库文档管理服务：已入库文档清单与按文档删除、审批状态与版本号。
- * 状态：pending 待审批、approved 已发布、rejected 已驳回；缺 status 的老块按已发布算（与回填 SQL 一致）。
- */
+/** 知识库文档管理服务：清单、版本、审批、回滚、批次补偿和原件生命周期。 */
 @Service
 public class DocumentManageService {
 
-    private static final String TABLE = "chunk_embedding";
-
     private final JdbcTemplate jdbcTemplate;
     private final EmbeddingStore<TextSegment> embeddingStore;
+    private final DocumentVersionQueryHelper documentVersionQueryHelper;
+    private final DocumentBlobService documentBlobService;
 
-    public DocumentManageService(JdbcTemplate jdbcTemplate, EmbeddingStore<TextSegment> embeddingStore) {
+    public DocumentManageService(JdbcTemplate jdbcTemplate, EmbeddingStore<TextSegment> embeddingStore,
+                                 DocumentBlobService documentBlobService) {
         this.jdbcTemplate = jdbcTemplate;
         this.embeddingStore = embeddingStore;
+        this.documentBlobService = documentBlobService;
+        this.documentVersionQueryHelper = new DocumentVersionQueryHelper(jdbcTemplate, embeddingStore);
     }
 
-    /**
-     * 按 metadata 里的 source 分组统计已入库文档与块数，再按 visibility 过滤并分页：
-     * 不传 department 只列全员可见的，传了列全员可见加该部门的。
-     * includePending 为 false 时只列已发布的（普通用户与编辑的清单）；管理员与部门管理员传 true 看全部，
-     * 再用 status 参数筛待审批/已发布/已驳回。未回填 visibility 的旧文档不列出，回填 SQL 见 docs/architecture.md。
-     */
+    /** 按版本事实表列出每个 source 的当前版或待审批候选版。 */
     public DocumentListResponse listDocuments(String department, int page, int size,
                                               String status, boolean includePending) {
-        String visibilityCondition = buildVisibilityCondition(department);
-        List<Object> params = new ArrayList<>(List.of(buildVisibilityParams(department)));
-        // 已 superseded 的旧版块不进清单（块数与版本号都只算当前版）；状态筛子本身也碰不到它
-        StringBuilder where = new StringBuilder("metadata->>'source' IS NOT NULL AND " + visibilityCondition
-                + " AND COALESCE(metadata->>'status','approved') <> 'superseded'");
-        // 状态条件：指定了 status 就按它筛（缺字段的老块按 approved 算）；不指定时看调用方要不要待审批的
+        StringBuilder visibility = new StringBuilder();
+        List<Object> visibilityParams = new ArrayList<>();
+        if (department == null) {
+            visibility.append("dv.visibility = ?");
+            visibilityParams.add(Visibility.ALL);
+        } else {
+            visibility.append("dv.visibility IN (?, ?)");
+            visibilityParams.add(Visibility.ALL);
+            visibilityParams.add(department);
+        }
+        StringBuilder selection = new StringBuilder("SELECT DISTINCT ON (dv.source) dv.source, dv.visibility, "
+                + "dv.status, dv.version, dv.chunk_count, "
+                + "EXISTS (SELECT 1 FROM document_blob b WHERE b.source = dv.source AND b.version = dv.version) AS has_blob "
+                + "FROM document_version dv JOIN document d ON d.source = dv.source "
+                + "WHERE d.deleted_at IS NULL AND ").append(visibility);
+        List<Object> params = new ArrayList<>(visibilityParams);
+        selection.append(" AND dv.lifecycle_state <> 'FAILED'");
         if (status != null && !status.isBlank()) {
-            where.append(" AND COALESCE(metadata->>'status','approved') = ?");
+            selection.append(" AND dv.status = ?");
             params.add(status.trim().toLowerCase());
         } else if (!includePending) {
-            where.append(" AND COALESCE(metadata->>'status','approved') = 'approved'");
+            selection.append(" AND dv.lifecycle_state = 'CURRENT' AND dv.status = 'approved'");
+        } else {
+            selection.append(" AND dv.lifecycle_state IN ('CURRENT','PENDING','PROCESSING')");
         }
-        Integer total = jdbcTemplate.queryForObject(
-                "SELECT count(DISTINCT metadata->>'source') FROM " + TABLE + " WHERE " + where,
-                Integer.class, params.toArray());
-        String sql = "SELECT metadata->>'source' AS source, max(metadata->>'visibility') AS visibility, "
-                + "count(*) AS chunks, max(COALESCE(metadata->>'status','approved')) AS status, "
-                + "COALESCE(max(CAST(NULLIF(metadata->>'version','') AS INTEGER)), 1) AS version FROM " + TABLE
-                + " WHERE " + where
-                + " GROUP BY metadata->>'source' ORDER BY source LIMIT ? OFFSET ?";
-        params.add(size);
-        params.add(page * size);
+        selection.append(" ORDER BY dv.source, CASE WHEN dv.lifecycle_state IN ('PENDING','PROCESSING') "
+                + "THEN 0 ELSE 1 END, dv.version DESC");
+
+        String countSql = "SELECT count(*) FROM (" + selection + ") selected";
+        Integer total = jdbcTemplate.queryForObject(countSql, Integer.class, params.toArray());
+        String sql = "SELECT source, visibility, status, version, chunk_count, has_blob FROM (" + selection
+                + ") selected LIMIT ? OFFSET ?";
+        List<Object> pageParams = new ArrayList<>(params);
+        pageParams.add(size);
+        pageParams.add(page * size);
         List<DocumentSummary> documents = jdbcTemplate.query(sql, (rs, rowNum) -> {
             DocumentSummary summary = new DocumentSummary();
             summary.setSource(rs.getString("source"));
             summary.setVisibility(rs.getString("visibility"));
-            summary.setChunks(rs.getInt("chunks"));
+            summary.setChunks(rs.getInt("chunk_count"));
             summary.setStatus(rs.getString("status"));
             summary.setVersion(rs.getInt("version"));
+            summary.setHasBlob(rs.getBoolean("has_blob"));
             return summary;
-        }, params.toArray());
+        }, pageParams.toArray());
         DocumentListResponse response = new DocumentListResponse();
         response.setDocuments(documents);
         response.setTotal(total == null ? 0 : total);
@@ -80,188 +89,180 @@ public class DocumentManageService {
         return response;
     }
 
-    private static String buildVisibilityCondition(String department) {
-        return department == null ? "metadata->>'visibility' = ?" : "metadata->>'visibility' IN (?, ?)";
-    }
-
-    private static Object[] buildVisibilityParams(String department) {
-        return department == null ? new Object[]{Visibility.ALL} : new Object[]{Visibility.ALL, department};
-    }
-
-    /** 某篇文档的可见性（审批与删除的权限判断用）；不存在返回 null。 */
     public String getVisibility(String source) {
-        List<String> values = jdbcTemplate.query(
-                "SELECT metadata->>'visibility' FROM " + TABLE + " WHERE metadata->>'source' = ? LIMIT 1",
-                (rs, rowNum) -> rs.getString(1), source);
-        return values.isEmpty() ? null : values.get(0);
+        if (documentVersionQueryHelper.isDeleted(source)) {
+            return null;
+        }
+        return documentVersionQueryHelper.getVisibility(source);
     }
 
-    /** 某篇文档当前版本的文件哈希（去重用）：只看未被 superseded 的现行版，没有块或老块没存哈希时返回 null。 */
+    public String getCandidateVisibility(String source) {
+        if (documentVersionQueryHelper.isDeleted(source)) {
+            return null;
+        }
+        return documentVersionQueryHelper.getCandidateVisibility(source);
+    }
+
+    public String getVersionVisibility(String source, int version) {
+        if (documentVersionQueryHelper.isDeleted(source)) {
+            return null;
+        }
+        return documentVersionQueryHelper.getVersionVisibility(source, version);
+    }
+
+    public String getVersionStatus(String source, int version) {
+        if (documentVersionQueryHelper.isDeleted(source)) {
+            return null;
+        }
+        return documentVersionQueryHelper.getVersionStatus(source, version);
+    }
+
+    public boolean hasDocument(String source) {
+        return getVisibility(source) != null || documentVersionQueryHelper.getCandidateVisibility(source) != null;
+    }
+
+    /** 跨文件上传与在线条目的 source 占用保护，利用 document 主键完成原子抢占。 */
+    public boolean reserveSource(String source) {
+        return jdbcTemplate.update("INSERT INTO document(source, next_version) VALUES (?, 1) "
+                + "ON CONFLICT (source) DO NOTHING", source) > 0;
+    }
+
+    public void releaseSourceIfEmpty(String source) {
+        jdbcTemplate.update("DELETE FROM document WHERE source = ? AND current_version IS NULL "
+                        + "AND NOT EXISTS (SELECT 1 FROM document_version WHERE document_version.source = document.source)",
+                source);
+    }
+
+    public String currentStatus(String source) {
+        return documentVersionQueryHelper.currentStatus(source);
+    }
+
     public String findFileHash(String source) {
-        List<String> values = jdbcTemplate.query(
-                "SELECT metadata->>'file_hash' FROM " + TABLE + " WHERE metadata->>'source' = ? "
-                        + "AND COALESCE(metadata->>'status','approved') <> 'superseded' LIMIT 1",
-                (rs, rowNum) -> rs.getString(1), source);
-        return values.isEmpty() ? null : values.get(0);
+        return documentVersionQueryHelper.findFileHash(source);
     }
 
-    /** 同名替换的下一个版本号：已有最大版本 +1，首版为 1。 */
+    public int reserveVersion(String source, String batch, String fileHash, String visibility,
+                              String status, String username) {
+        if (documentVersionQueryHelper.isDeleted(source)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "文档在回收站，请先恢复或永久删除");
+        }
+        return documentVersionQueryHelper.reserveVersion(source, batch, fileHash, visibility, status, username);
+    }
+
+    /** 兼容历史调用方；新入库使用 reserveVersion 避免并发版本冲突。 */
     public int nextVersion(String source) {
-        return currentVersion(source) + 1;
+        return documentVersionQueryHelper.nextVersion(source);
     }
 
-    /** 某篇文档的当前版本号（最大版，含已 superseded 的旧版）；不存在返回 0。 */
     public int currentVersion(String source) {
-        Integer max = jdbcTemplate.queryForObject(
-                "SELECT COALESCE(max(CAST(NULLIF(metadata->>'version','') AS INTEGER)), 0) FROM " + TABLE
-                        + " WHERE metadata->>'source' = ?",
-                Integer.class, source);
-        return max == null ? 0 : max;
+        return documentVersionQueryHelper.currentVersion(source);
     }
 
-    /** 某篇文档的全部版本号（从小到大，含已 superseded 的旧版），回滚下拉框用；不存在返回空列表。 */
     public List<Integer> listVersions(String source) {
-        return jdbcTemplate.query(
-                "SELECT DISTINCT CAST(NULLIF(metadata->>'version','') AS INTEGER) AS version FROM " + TABLE
-                        + " WHERE metadata->>'source' = ? ORDER BY version",
-                (rs, rowNum) -> rs.getInt("version"), source);
+        return documentVersionQueryHelper.listVersions(source);
     }
 
-    /** 审批：当前版本的块统一改状态，返回改动的块数（0 表示文档不存在）；已 superseded 的旧版不动。 */
     public int setStatus(String source, String status) {
-        int version = currentVersion(source);
-        if (version == 0) {
-            return 0;
-        }
-        return jdbcTemplate.update("UPDATE " + TABLE
-                + " SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{status}', to_jsonb(?::text)) "
-                + "WHERE metadata->>'source' = ? AND CAST(NULLIF(metadata->>'version','') AS INTEGER) = ?",
-                status, source, version);
+        return documentVersionQueryHelper.setStatus(source, status);
     }
 
-    /**
-     * 回滚到指定版本：目标版恢复成它被替换之前的状态（prev_status，缺失按 approved 算），当前版改成 superseded。
-     * 目标版不存在或就是当前版时抛错；返回恢复的块数。
-     */
+    @Transactional
     public int rollback(String source, int version) {
-        int current = currentVersion(source);
-        if (current == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文档不存在");
-        }
-        if (version >= current) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "只能回滚到比当前版更早的版本");
-        }
-        Integer targetChunks = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM " + TABLE + " WHERE metadata->>'source' = ? "
-                        + "AND CAST(NULLIF(metadata->>'version','') AS INTEGER) = ?",
-                Integer.class, source, version);
-        if (targetChunks == null || targetChunks == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "目标版本不存在");
-        }
-        markSupersededVersion(source, current);
-        return jdbcTemplate.update("UPDATE " + TABLE
-                + " SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{status}', "
-                + "to_jsonb(COALESCE(metadata->>'prev_status','approved'))) "
-                + "WHERE metadata->>'source' = ? AND CAST(NULLIF(metadata->>'version','') AS INTEGER) = ?",
-                source, version);
+        return documentVersionQueryHelper.rollback(source, version);
     }
 
-    /** 把指定版本的块改成 superseded，同时把改之前的状态记到 prev_status（回滚时按它恢复）。 */
-    private int markSupersededVersion(String source, int version) {
-        return jdbcTemplate.update("UPDATE " + TABLE
-                + " SET metadata = jsonb_set(jsonb_set(COALESCE(metadata, '{}'::jsonb), '{status}', "
-                + "to_jsonb('superseded'::text)), '{prev_status}', "
-                + "to_jsonb(COALESCE(metadata->>'status','approved'))) "
-                + "WHERE metadata->>'source' = ? AND CAST(NULLIF(metadata->>'version','') AS INTEGER) = ?",
-                source, version);
-    }
-
-    /** 待审批的文档数（总览仪表盘用）：department 为 null 只算全员可见的。 */
     public int countPending(String department) {
-        String where = "COALESCE(metadata->>'status','approved') = 'pending' AND " + buildVisibilityCondition(department);
-        Integer count = jdbcTemplate.queryForObject(
-                "SELECT count(DISTINCT metadata->>'source') FROM " + TABLE + " WHERE " + where,
-                Integer.class, buildVisibilityParams(department));
-        return count == null ? 0 : count;
+        return documentVersionQueryHelper.countPending(department);
     }
 
-    /**
-     * 统计指定 source 的当前版块数（已 superseded 的旧版不算）。Postgres 的 count(*) 返回 bigint，用 Long 接收避免类型窄化问题。
-     */
     public int countBySource(String source) {
-        Long count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM " + TABLE + " WHERE metadata->>'source' = ? "
-                        + "AND COALESCE(metadata->>'status','approved') <> 'superseded'",
-                Long.class, source);
-        if (count == null) {
-            return 0;
+        return documentVersionQueryHelper.countBySource(source);
+    }
+
+    @Transactional
+    public DeleteDocumentResponse deleteDocument(String source, String username) {
+        return documentVersionQueryHelper.softDeleteDocument(source, username);
+    }
+
+    public DocumentTrashListResponse listTrash(String department, int page, int size) {
+        return documentVersionQueryHelper.listTrash(department, page, size);
+    }
+
+    public boolean isDeleted(String source) {
+        return documentVersionQueryHelper.isDeleted(source);
+    }
+
+    public String getTrashVisibility(String source) {
+        return documentVersionQueryHelper.getTrashVisibility(source);
+    }
+
+    @Transactional
+    public int restoreDocument(String source) {
+        return documentVersionQueryHelper.restoreDocument(source);
+    }
+
+    @Transactional
+    public DeleteDocumentResponse permanentlyDeleteDocument(String source) {
+        DeleteDocumentResponse response = documentVersionQueryHelper.permanentlyDeleteDocument(source);
+        if (response.isDeleted()) {
+            documentBlobService.deleteBySource(source);
         }
-        return count.intValue();
-    }
-
-    /** 统计指定 source 的全部块数（含已 superseded 的旧版），删除接口的删除量用。 */
-    private int countAllBySource(String source) {
-        Long count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM " + TABLE + " WHERE metadata->>'source' = ?",
-                Long.class, source);
-        return count == null ? 0 : count.intValue();
-    }
-
-    /**
-     * 删除指定文档的全部块（含已 superseded 的旧版），deletedChunks 为删除前后统计差值（实际删除量）。
-     */
-    public DeleteDocumentResponse deleteDocument(String source) {
-        int before = countAllBySource(source);
-        removeBySource(source);
-        int deletedChunks = before - countAllBySource(source);
-        DeleteDocumentResponse response = new DeleteDocumentResponse();
-        response.setSource(source);
-        response.setDeletedChunks(deletedChunks);
-        response.setDeleted(deletedChunks > 0);
         return response;
     }
 
-    /** 删指定 source 的全部块，供删除接口复用。 */
+    public String previewText(String source) {
+        return previewText(source, null);
+    }
+
+    public String previewText(String source, Integer version) {
+        if (version != null && version < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version 必须大于 0");
+        }
+        return documentVersionQueryHelper.previewText(source, version);
+    }
+
     public void removeBySource(String source) {
-        embeddingStore.removeAll(MetadataFilterBuilder.metadataKey(MetadataKeys.SOURCE).isEqualTo(source));
+        documentVersionQueryHelper.removeBySource(source);
+        documentBlobService.deleteBySource(source);
+        jdbcTemplate.update("DELETE FROM document_version WHERE source = ?", source);
+        jdbcTemplate.update("DELETE FROM document WHERE source = ?", source);
     }
 
-    /**
-     * 同名替换的第二步：旧版块不删，改成 superseded（问答与清单自动排除），同时把改之前的状态记到 prev_status，
-     * 回滚时按它恢复（没批过的旧版回滚后还是待审批，不会悄悄发布）。
-     * 用 SQL 而不用 Filter：旧块可能没有 batch 字段，Filter 的不等于匹配不到 NULL，COALESCE 才能兜住。
-     */
-    public int markSuperseded(String source, String keepBatch) {
-        return jdbcTemplate.update("UPDATE " + TABLE
-                + " SET metadata = jsonb_set(jsonb_set(COALESCE(metadata, '{}'::jsonb), '{status}', "
-                + "to_jsonb('superseded'::text)), '{prev_status}', "
-                + "to_jsonb(COALESCE(metadata->>'status','approved'))) "
-                + "WHERE metadata->>'source' = ? AND COALESCE(metadata->>'batch', '') <> ?", source, keepBatch);
+    public void removeByBatch(String batch, String source, int version) {
+        documentVersionQueryHelper.removeByBatch(batch);
+        documentBlobService.deleteVersion(source, version);
     }
 
-    /**
-     * 同名替换的发布一步：新版块先以 pending 入库（问答查不到），这里一个事务里把它改成目标状态，
-     * 同时把其余旧版标成 superseded。入库中途断了（向量接口报错、断库）发布没跑，旧版还活着、新版不可见，
-     * 问答不会同时看到新旧两版；发布本身是原子的，断在中间会整体回滚。
-     */
     @Transactional
     public void publishVersion(String source, String batch, String status) {
-        jdbcTemplate.update("UPDATE " + TABLE
-                + " SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{status}', to_jsonb(?::text)) "
-                + "WHERE metadata->>'source' = ? AND COALESCE(metadata->>'batch', '') = ?",
-                status, source, batch);
-        markSuperseded(source, batch);
+        documentVersionQueryHelper.publishVersion(source, batch, status);
     }
 
-    /**
-     * 清理旧版：每篇文档只保留最新 keep 个 superseded 旧版，更早的彻底删除（回滚只认保留的版本）。
-     * 只删 superseded 的块，当前版（pending/approved/rejected）永远不动；返回删除的块数。
-     */
+    public int markSuperseded(String source, String keepBatch) {
+        return documentVersionQueryHelper.markSuperseded(source, keepBatch);
+    }
+
+    public void attachTagsAndCategory(String source, int version, String category, String tags) {
+        documentVersionQueryHelper.attachTagsAndCategory(source, version, category, tags);
+    }
+
+    public int updateVisibility(String source, String visibility) {
+        return documentVersionQueryHelper.updateVisibility(source, visibility);
+    }
+
+    public static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed;
+    }
+
     public int purgeOldSuperseded(int keep) {
-        return jdbcTemplate.update("DELETE FROM " + TABLE + " c "
-                + "WHERE COALESCE(c.metadata->>'status', 'approved') = 'superseded' "
-                + "AND CAST(NULLIF(c.metadata->>'version', '') AS INTEGER) <= "
-                + "(SELECT COALESCE(max(CAST(NULLIF(metadata->>'version', '') AS INTEGER)), 0) - ? "
-                + "FROM " + TABLE + " WHERE metadata->>'source' = c.metadata->>'source')", keep);
+        documentBlobService.purgeOld(keep);
+        return documentVersionQueryHelper.purgeOldSuperseded(keep);
     }
 }

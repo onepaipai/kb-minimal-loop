@@ -3,7 +3,9 @@ package com.example.kb.controller;
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
+import com.example.kb.common.RequestValidation;
 import com.example.kb.common.Visibility;
 import com.example.kb.dto.AskRequest;
 import com.example.kb.dto.AskResponse;
@@ -11,6 +13,7 @@ import com.example.kb.dto.ReferenceHit;
 import com.example.kb.service.AuditService;
 import com.example.kb.security.DepartmentScope;
 import com.example.kb.service.RagService;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,10 +36,13 @@ public class AskController {
 
     private final RagService ragService;
     private final AuditService auditService;
+    private final Executor streamExecutor;
 
-    public AskController(RagService ragService, AuditService auditService) {
+    public AskController(RagService ragService, AuditService auditService,
+                         @Qualifier("streamExecutor") Executor streamExecutor) {
         this.ragService = ragService;
         this.auditService = auditService;
+        this.streamExecutor = streamExecutor;
     }
 
     /** 基于知识库检索结果回答问题。入参越界一律 400。 */
@@ -51,7 +57,7 @@ public class AskController {
     /**
      * 流式问答：与 /api/ask 同一套检索与校验，答案逐 token 以 SSE 推送。
      * 事件顺序：sources（引用来源）→ token（逐个）→ done；出错时 completeWithError。
-     * 流式调用跑在独立线程，接口立即返回 emitter；作用域在请求线程里算好传进去。
+     * 任务跑在 streamExecutor（与入库隔离），客户端断开/超时时取消后台任务，不再继续烧模型 token。
      */
     @PostMapping(value = "/ask-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter askStream(@RequestBody AskRequest request) {
@@ -59,13 +65,23 @@ public class AskController {
         RagService.AskScope scope = DepartmentScope.askScope(DepartmentScope.currentUser(), request.getDepartment());
         auditService.record(scope.username(), "ASK", request.getSessionId(), request.getQuestion());
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MILLIS);
-        CompletableFuture.runAsync(() -> streamTo(request, scope, emitter));
+        RagService.StreamCancellation cancellation = new RagService.StreamCancellation();
+        CompletableFuture<Void> future = CompletableFuture.runAsync(
+                () -> streamTo(request, scope, emitter, cancellation), streamExecutor);
+        Runnable stop = () -> {
+            cancellation.cancel();
+            future.cancel(true);
+        };
+        emitter.onCompletion(stop);
+        emitter.onTimeout(stop);
+        emitter.onError(error -> stop.run());
         return emitter;
     }
 
-    private void streamTo(AskRequest request, RagService.AskScope scope, SseEmitter emitter) {
+    private void streamTo(AskRequest request, RagService.AskScope scope, SseEmitter emitter,
+                          RagService.StreamCancellation cancellation) {
         try {
-            ragService.askStream(request, scope, sseListener(emitter));
+            ragService.askStream(request, scope, sseListener(emitter), cancellation);
         } catch (Exception e) {
             emitter.completeWithError(e);
         }
@@ -81,6 +97,11 @@ public class AskController {
             @Override
             public void onToken(String token) {
                 sendEvent(emitter, EVENT_TOKEN, token);
+            }
+
+            @Override
+            public void onFinalAnswer(String answer) {
+                sendEvent(emitter, "final", answer);
             }
 
             @Override
@@ -109,17 +130,32 @@ public class AskController {
 
     /** /api/ask 与 /api/ask-stream 共用的入参校验，越界一律 400；部门代号在入口统一小写并校验，prepare() 直接用。 */
     private void validateAskRequest(AskRequest request) {
-        if (request.getQuestion() == null || request.getQuestion().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "question 不能为空");
-        }
+        RequestValidation.validateAsk(request);
         if (request.getDepartment() != null) {
             request.setDepartment(Visibility.normalize(request.getDepartment()));
         }
+        normalizeSessionId(request);
         if (request.getMaxResults() != null && (request.getMaxResults() < 1 || request.getMaxResults() > 20)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "maxResults 仅允许 1-20");
         }
         if (request.getMinScore() != null && (request.getMinScore() < 0 || request.getMinScore() > 1)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "minScore 仅允许 0-1");
         }
+    }
+
+    /** sessionId 归一：去空格、纯空白视为没传、超长报 400（会话键与会话历史表都直接拿它当键）。 */
+    private void normalizeSessionId(AskRequest request) {
+        if (request.getSessionId() == null) {
+            return;
+        }
+        String sessionId = request.getSessionId().trim();
+        if (sessionId.isEmpty()) {
+            request.setSessionId(null);
+            return;
+        }
+        if (sessionId.length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sessionId 最长 100 字符");
+        }
+        request.setSessionId(sessionId);
     }
 }

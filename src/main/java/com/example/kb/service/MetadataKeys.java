@@ -7,8 +7,9 @@ final class MetadataKeys {
     static final String VISIBILITY = "visibility";
     /** 同一次入库的批次号，同名替换时只标非本批次的旧版块 */
     static final String BATCH = "batch";
-    /** 审批状态：pending 待审批、approved 已发布（问答只查它）、rejected 已驳回、superseded 被新版替换（问答与清单都排除） */
+    /** 审批状态：pending 待审批、approved 已发布（问答只查它）、rejected 已驳回、superseded 被新版替换、deleted 回收站（问答与清单都排除） */
     static final String STATUS = "status";
+    static final String DELETED_STATUS = "deleted";
     /** 被替换之前的状态：回滚时按它恢复，没批过的旧版回滚后还是待审批 */
     static final String PREV_STATUS = "prev_status";
     /** 文档版本号：同名替换时 +1，从 1 起 */
@@ -19,6 +20,9 @@ final class MetadataKeys {
     static final String CHUNK_INDEX = "chunk_index";
     static final String CHUNK_TOTAL = "chunk_total";
     static final String SECTION = "section";
+    /** 知识条目的分类（单值）与标签（逗号分隔多值）：条目入库成功后回填到当前版块的元数据上 */
+    static final String CATEGORY = "category";
+    static final String TAGS = "tags";
 
     private MetadataKeys() {
     }

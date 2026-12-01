@@ -20,6 +20,8 @@ import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.output.Response;
 import dev.langchain4j.store.embedding.EmbeddingStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -32,18 +34,22 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class CodeIngestService {
 
+    private static final Logger log = LoggerFactory.getLogger(CodeIngestService.class);
+
     /** 单个方法块超过该字符数时按行拆成多块，避免超大方法一个块占满上下文 */
     private static final int MAX_METHOD_CHARS = 8000;
 
     private final EmbeddingModel embeddingModel;
     private final EmbeddingStore<TextSegment> embeddingStore;
     private final DocumentManageService documentManageService;
+    private final DocumentBlobService documentBlobService;
 
     public CodeIngestService(EmbeddingModel embeddingModel, EmbeddingStore<TextSegment> embeddingStore,
-                             DocumentManageService documentManageService) {
+                             DocumentManageService documentManageService, DocumentBlobService documentBlobService) {
         this.embeddingModel = embeddingModel;
         this.embeddingStore = embeddingStore;
         this.documentManageService = documentManageService;
+        this.documentBlobService = documentBlobService;
     }
 
     /** 先解析（语法错直接 400），成功后先入新块再发布（一个事务里改状态并 supersede 旧版），失败时旧版不动。 */
@@ -75,18 +81,49 @@ public class CodeIngestService {
         String fullClassName = packageName.isEmpty()
                 ? primaryType.getNameAsString()
                 : packageName + "." + primaryType.getNameAsString();
-        String batch = UUID.randomUUID().toString();
-        int version = documentManageService.nextVersion(fileName);
-        // 新块先以 pending 入库（问答查不到），发布那一步再一个事务里改成目标状态并 supersede 旧版
-        List<TextSegment> segments = buildSegments(fileName, fullClassName, packageName, source, cu, visibility, batch,
-                "pending", version);
-        if (segments.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "文件解析后没有可入库的代码块");
+        String fileHash = IngestService.sha256Hex(bytes);
+        String currentVisibility = documentManageService.getVisibility(fileName);
+        String currentStatus = documentManageService.currentStatus(fileName);
+        if (fileHash.equals(documentManageService.findFileHash(fileName))
+                && visibility.equals(currentVisibility) && status.equals(currentStatus)) {
+            return IngestResponse.skipped(fileName, documentManageService.countBySource(fileName),
+                    visibility, status);
         }
-        Response<List<Embedding>> embeddingsResponse = embeddingModel.embedAll(segments);
-        embeddingStore.addAll(embeddingsResponse.content(), segments);
-        documentManageService.publishVersion(fileName, batch, status);
-        return IngestResponse.of(fileName, documentManageService.countBySource(fileName), visibility, status);
+        String batch = UUID.randomUUID().toString();
+        int version = documentManageService.reserveVersion(fileName, batch, fileHash, visibility, status, null);
+        try {
+            // 新块先以 pending 入库（问答查不到），发布那一步再改状态并 supersede 旧版。
+            List<TextSegment> segments = buildSegments(fileName, fullClassName, packageName, source, cu, visibility, batch,
+                    "pending", version);
+            if (segments.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "文件解析后没有可入库的代码块");
+            }
+            for (TextSegment segment : segments) {
+                segment.metadata().put(MetadataKeys.FILE_HASH, fileHash);
+            }
+            Response<List<Embedding>> embeddingsResponse = embeddingModel.embedAll(segments);
+            embeddingStore.addAll(embeddingsResponse.content(), segments);
+            try {
+                documentBlobService.save(fileName, version, fileName, "text/plain; charset=UTF-8", bytes);
+            } catch (Exception e) {
+                log.warn("原件保存失败 source={} version={}", fileName, version, e);
+            }
+            documentManageService.publishVersion(fileName, batch, status);
+            return IngestResponse.of(fileName, documentManageService.countBySource(fileName), visibility, status);
+        } catch (Exception error) {
+            try {
+                documentManageService.removeByBatch(batch, fileName, version);
+            } catch (Exception cleanupError) {
+                log.error("失败 Java 批次清理失败 source={} batch={}", fileName, batch, cleanupError);
+            }
+            if (error instanceof IOException ioException) {
+                throw ioException;
+            }
+            if (error instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw new IOException("Java 文件入库失败", error);
+        }
     }
 
     /** 类头块（第 1 行到第一个方法之前）加每个方法一块，块前加定位头。 */
