@@ -22,7 +22,7 @@ jobs:
       # 前端静态检查：无构建步骤，直接校验原生 JS 语法
       - name: 检查前端 JS 语法
         run: |
-          for f in src/main/resources/static/app.js src/main/resources/static/features.js src/main/resources/static/ui-enhance.js; do
+          for f in src/main/resources/static/*.js; do
             node --check "$f"
           done
       # 文档一致性：验收编号必须连续，README 里的条数必须与实际一致

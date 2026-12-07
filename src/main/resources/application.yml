@@ -1,6 +1,6 @@
 spring:
   application:
-    name: kb-minimal-loop
+    name: rag-java
   servlet:
     multipart:
       # 上传上限：单文件 20MB（PDF 带图体积大），请求总量 30MB，超出直接拒绝

@@ -1,6 +1,7 @@
 /* 新增功能的交互模块：导出、批量审批/改可见性、版本对比、收藏视图、标签筛选、主题切换。
-   依赖 app.js 的 api/$/showSuccess/showError/currentUser/loadDocuments/loadFaqs/loadEntries，
-   以及 features.js 的 runBatchDelete/selectedIds/previewDocument。在 app.js 之后加载。 */
+   依赖 core.js 的 api/$/showSuccess/showError/currentUser，documents.js 的 loadDocuments，
+   content.js 的 loadFaqs/loadEntries，以及 features.js 的 runBatchDelete/selectedIds/previewDocument。
+   在 core.js 与 content.js 之后加载。 */
 
 /* ---------------- 主题 ---------------- */
 
@@ -302,7 +303,7 @@ function initUiEnhance() {
     $('entryTagFilter').addEventListener('change', () => loadEntriesWithTags());
 }
 
-/** 分类/标签筛选：设置全局筛选值后复用 app.js 的 loadEntries，不重写清单渲染。 */
+/** 分类/标签筛选：设置全局筛选值后复用 content.js 的 loadEntries，不重写清单渲染。 */
 function loadEntriesWithTags() {
     entryCategoryFilterValue = $('entryCategoryFilter').value;
     entryTagFilterValue = $('entryTagFilter').value;

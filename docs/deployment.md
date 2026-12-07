@@ -20,7 +20,7 @@
 | `ADMIN_USERNAME` | 初始管理员账号，默认 `admin` | `admin` |
 | `ADMIN_PASSWORD` | 初始管理员密码；不配则随机生成并打在启动日志里，登录后立即修改 | `******` |
 | `OIDC_ENABLED` | 企业登录开关，默认 `false`（不开则 OIDC 不存在，应用不受影响） | `true` |
-| `OIDC_CLIENT_ID` | IdP 上注册的应用 Client ID | `kb-minimal-loop` |
+| `OIDC_CLIENT_ID` | IdP 上注册的应用 Client ID | `rag-java` |
 | `OIDC_CLIENT_SECRET` | IdP 上注册的应用 Client Secret | `******` |
 | `OIDC_ISSUER_URI` | IdP 的 Issuer 地址（如 Keycloak 的 realm 地址） | `https://idp.example.com/realms/company` |
 | `RERANK_ENABLED` | 神经重排开关，默认 `true`；关掉则问答只用 RRF 融合顺序，不调重排接口 | `true` |

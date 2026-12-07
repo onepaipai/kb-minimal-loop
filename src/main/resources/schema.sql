@@ -5,7 +5,8 @@ CREATE TABLE IF NOT EXISTS chunk_embedding (embedding_id UUID PRIMARY KEY, embed
 CREATE INDEX IF NOT EXISTS chunk_embedding_text_trgm_idx ON chunk_embedding USING gin (text gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS chunk_embedding_hnsw_idx ON chunk_embedding USING hnsw (embedding vector_cosine_ops);
 
--- 文档主表与版本事实源：块 metadata 仍保留兼容字段，但当前版本、批次与生命周期以关系表为准。
+-- 文档主表与版本事实源：版本号、审批状态与生命周期只以这两张表为准；
+-- 块 metadata 只保留检索过滤要用的投影字段（source/version/status/visibility/batch 等）。
 CREATE TABLE IF NOT EXISTS document (
     source TEXT PRIMARY KEY,
     next_version INTEGER NOT NULL DEFAULT 1,
@@ -41,44 +42,6 @@ ALTER TABLE document ADD COLUMN IF NOT EXISTS deleted_by TEXT NULL;
 ALTER TABLE document_version ADD COLUMN IF NOT EXISTS superseded_at TIMESTAMPTZ NULL;
 ALTER TABLE document_version ADD COLUMN IF NOT EXISTS deleted_prev_status TEXT NULL;
 CREATE INDEX IF NOT EXISTS document_deleted_idx ON document (deleted_at) WHERE deleted_at IS NOT NULL;
-
--- 兼容已有块：仅补齐缺失主表/版本记录，不覆盖应用已经建立的关系记录。
-INSERT INTO document(source, next_version, current_version)
-SELECT metadata->>'source',
-       COALESCE(max(CAST(NULLIF(metadata->>'version', '') AS INTEGER)), 0) + 1,
-       COALESCE(
-           max(CAST(NULLIF(metadata->>'version', '') AS INTEGER))
-               FILTER (WHERE COALESCE(metadata->>'status', 'approved') NOT IN ('superseded', 'pending')),
-           max(CAST(NULLIF(metadata->>'version', '') AS INTEGER))
-               FILTER (WHERE COALESCE(metadata->>'status', 'approved') <> 'superseded')
-       )
-FROM chunk_embedding
-WHERE metadata->>'source' IS NOT NULL
-GROUP BY metadata->>'source'
-ON CONFLICT (source) DO NOTHING;
-
-INSERT INTO document_version(source, version, batch, file_hash, visibility, status, prev_status,
-                             lifecycle_state, chunk_count)
-SELECT source, version,
-       COALESCE(batch, md5(source || ':' || version::text)),
-       file_hash, COALESCE(visibility, 'all'), status, prev_status,
-       CASE WHEN version = current_version THEN 'CURRENT' ELSE 'SUPERSEDED' END,
-       chunk_count
-FROM (
-    SELECT metadata->>'source' AS source,
-           COALESCE(CAST(NULLIF(metadata->>'version', '') AS INTEGER), 1) AS version,
-           max(metadata->>'batch') AS batch,
-           max(metadata->>'file_hash') AS file_hash,
-           max(metadata->>'visibility') AS visibility,
-           max(COALESCE(metadata->>'status', 'approved')) AS status,
-           max(metadata->>'prev_status') AS prev_status,
-           count(*)::INTEGER AS chunk_count
-    FROM chunk_embedding
-    WHERE metadata->>'source' IS NOT NULL
-    GROUP BY metadata->>'source', COALESCE(CAST(NULLIF(metadata->>'version', '') AS INTEGER), 1)
-) legacy
-JOIN document d ON d.source = legacy.source
-ON CONFLICT (source, version) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS chat_memory (id TEXT PRIMARY KEY, messages JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS app_user (id UUID PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL, department TEXT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
