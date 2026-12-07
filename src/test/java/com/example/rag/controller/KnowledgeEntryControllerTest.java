@@ -51,6 +51,28 @@ class KnowledgeEntryControllerTest {
     }
 
     @Test
+    void adminWithoutDepartmentSeesAllEntries() {
+        SecurityContextHolder.clearContext();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(new UserPrincipal("admin", "ADMIN", null), null, List.of()));
+
+        controller.list(null, null, null, null);
+
+        verify(knowledgeEntryService).list(isNull(), isNull(), eq(true), isNull(), isNull(), isNull());
+    }
+
+    @Test
+    void userWithoutDepartmentOnlySeesPublicEntries() {
+        SecurityContextHolder.clearContext();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(new UserPrincipal("li", "USER", null), null, List.of()));
+
+        controller.list(null, null, null, null);
+
+        verify(knowledgeEntryService).list(eq("all"), isNull(), eq(false), eq("li"), isNull(), isNull());
+    }
+
+    @Test
     void createRejectsBlankTitle() {
         KnowledgeEntryCreateRequest request = new KnowledgeEntryCreateRequest();
         request.setContent("正文");

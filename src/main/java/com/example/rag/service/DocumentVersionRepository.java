@@ -342,7 +342,11 @@ public class DocumentVersionRepository {
         return rows.get(0);
     }
 
-    /** 文档清单的公共查询：可见范围 + 审批状态筛选 + 每个 source 取一版。 */
+    /**
+     * 文档清单的公共查询：可见范围 + 审批状态筛选 + 每个 source 取一版。
+     * department 为 null 表示不限范围（管理员未指定部门），不加可见性条件；
+     * 否则看全员可见加该部门。
+     */
     private Selection documentSelection(String department, String status, boolean includePending) {
         StringBuilder sql = new StringBuilder("SELECT DISTINCT ON (dv.source) dv.source, dv.visibility, "
                 + "dv.status, dv.version, dv.chunk_count, "
@@ -350,15 +354,12 @@ public class DocumentVersionRepository {
                 + "FROM document_version dv JOIN document d ON d.source = dv.source "
                 + "WHERE d.deleted_at IS NULL AND ");
         List<Object> params = new ArrayList<>();
-        if (department == null) {
-            sql.append("dv.visibility = ?");
-            params.add(Visibility.ALL);
-        } else {
-            sql.append("dv.visibility IN (?, ?)");
+        if (department != null) {
+            sql.append("dv.visibility IN (?, ?) AND ");
             params.add(Visibility.ALL);
             params.add(department);
         }
-        sql.append(" AND dv.lifecycle_state <> 'FAILED'");
+        sql.append("dv.lifecycle_state <> 'FAILED'");
         if (status != null && !status.isBlank()) {
             sql.append(" AND dv.status = ?");
             params.add(status.trim().toLowerCase());
@@ -372,7 +373,7 @@ public class DocumentVersionRepository {
         return new Selection(sql.toString(), params);
     }
 
-    /** 回收站清单的公共查询。 */
+    /** 回收站清单的公共查询；department 为 null 同样表示不限范围。 */
     private Selection trashSelection(String department) {
         StringBuilder sql = new StringBuilder("SELECT DISTINCT ON (d.source) d.source, dv.visibility, "
                 + "COALESCE(dv.deleted_prev_status, 'deleted') AS status, dv.version, dv.chunk_count, "
@@ -381,10 +382,7 @@ public class DocumentVersionRepository {
                 + "FROM document d JOIN document_version dv ON dv.source = d.source "
                 + "WHERE d.deleted_at IS NOT NULL AND dv.lifecycle_state <> 'FAILED'");
         List<Object> params = new ArrayList<>();
-        if (department == null) {
-            sql.append(" AND dv.visibility = ?");
-            params.add(Visibility.ALL);
-        } else {
+        if (department != null) {
             sql.append(" AND dv.visibility IN (?, ?)");
             params.add(Visibility.ALL);
             params.add(department);

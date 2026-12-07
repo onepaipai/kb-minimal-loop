@@ -117,7 +117,7 @@ curl http://localhost:8080/api/documents -H "Authorization: Bearer $TOKEN"
 curl "http://localhost:8080/api/documents?department=hr&page=0&size=20" -H "Authorization: Bearer $TOKEN"
 ```
 
-可选参数 `department`：不传只列全员可见的，传了列全员可见加该部门的（有归属部门的用户只能看本部门，传别的报 403）。`status` 可选筛待审批（`pending`）/已发布（`approved`）/已驳回（`rejected`）；普通用户与编辑只看已发布的，管理员与部门管理员看全部。分页：`page` 从 0 起，`size` 1–100，默认 20；越界报 400。返回：
+可选参数 `department`：不传时管理员看全部文档（不限部门），有归属部门的用户只看本部门，无部门的普通用户只看全员可见的；传了则列全员可见加该部门的（有归属部门的用户传别的报 403）。`status` 可选筛待审批（`pending`）/已发布（`approved`）/已驳回（`rejected`）；普通用户与编辑只看已发布的，管理员与部门管理员看全部。分页：`page` 从 0 起，`size` 1–100，默认 20；越界报 400。返回：
 
 ```json
 {"documents":[{"source":"请假制度.txt","chunks":1,"visibility":"hr","status":"approved","version":1},{"source":"报销制度.txt","chunks":1,"visibility":"all","status":"pending","version":2}],"total":2,"page":0,"size":20}
@@ -175,7 +175,7 @@ curl -X DELETE "http://localhost:8080/api/document?source=报销制度.txt" -H "
 curl "http://localhost:8080/api/documents/trash?page=0&size=20" -H "Authorization: Bearer $TOKEN"
 ```
 
-管理员可看全部，部门管理员只看全员可见和本部门文档；普通用户报 403。返回 `documents`、`total`、`page`、`size`，每项包含 `source`、`chunks`、`visibility`、删除前 `status`、`version`、`hasBlob`、`deletedAt` 和 `deletedBy`。
+管理员不传 `department` 时看全部回收站文档（不限部门），部门管理员只看全员可见和本部门文档；普通用户报 403。可选参数 `department` 与文档清单同义。返回 `documents`、`total`、`page`、`size`，每项包含 `source`、`chunks`、`visibility`、删除前 `status`、`version`、`hasBlob`、`deletedAt` 和 `deletedBy`。
 
 ## POST /api/document/restore —— 恢复回收站文档
 
@@ -376,7 +376,7 @@ curl -X POST http://localhost:8080/api/knowledge -H "Authorization: Bearer $TOKE
   -d '{"title":"项目报销指引","content":"高铁二等座实报实销……","category":"财务","tags":"报销,差旅","visibility":"all"}'
 # 返回 {"id":"...","title":"...","source":"项目报销指引.md","chunks":3,"visibility":"all","status":"approved"}
 
-# 清单：department 可选（管理员用）；status 可选 pending/approved/rejected；非管理视角只看已发布的（本人写的待审批也能看到）
+# 清单：department 可选（管理员不传时看全部，有归属部门的用户只看本部门，无部门的普通用户只看全员可见）；status 可选 pending/approved/rejected；非管理视角只看已发布的（本人写的待审批也能看到）
 curl "http://localhost:8080/api/knowledge?department=hr&status=approved" -H "Authorization: Bearer $TOKEN"
 # 返回 [{"id":"...","title":"...","source":"...","category":"...","tags":"...","visibility":"all","status":"approved","username":"...","createdAt":"...","updatedAt":"..."}]
 

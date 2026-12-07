@@ -47,6 +47,32 @@ public final class DepartmentScope {
         return requested;
     }
 
+    /**
+     * 管理查询（文档清单、回收站、知识条目清单）的生效部门。
+     * 与 effectiveDepartment 分开的原因：这里的 null 有两种含义，必须按角色区分——
+     * 管理员不指定部门时返回 null，表示不限范围、看全部文档；
+     * 无部门的普通用户固定为全员可见，不能借部门参数越权查别人的文档。
+     * 返回 null 表示不限；返回 Visibility.ALL 表示只看全员可见；返回部门代号表示全员可见加该部门。
+     */
+    public static String managementDepartment(UserPrincipal user, String requested) {
+        if (user == null) {
+            return Visibility.ALL;
+        }
+        if (user.isAdmin()) {
+            return requested;
+        }
+        if (user.department() != null) {
+            if (requested != null && !requested.equals(user.department())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只能访问本部门的文档");
+            }
+            return user.department();
+        }
+        if (requested != null && !Visibility.ALL.equals(requested)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只能查看全员可见的文档");
+        }
+        return Visibility.ALL;
+    }
+
     /** 入库的可见性校验：非管理员只能上传全员可见或本部门的文档。 */
     public static void checkUploadVisibility(UserPrincipal user, String visibility) {
         if (Visibility.ALL.equals(visibility) || user == null || user.isAdmin()) {

@@ -50,7 +50,8 @@ public class DocumentController {
     }
 
     /**
-     * 已入库文档清单：source、块数、visibility、审批状态与版本号；department 可选，不传只列全员可见的。
+     * 已入库文档清单：source、块数、visibility、审批状态与版本号；department 可选，
+     * 不传时管理员看全部，有归属部门的用户看本部门，无部门的普通用户只看全员可见的。
      * status 可选筛待审批/已发布/已驳回；普通用户与编辑只看已发布的，管理员与部门管理员看全部。
      * 分页：page 从 0 起，size 1-100，默认 20；越界报 400。
      */
@@ -67,7 +68,7 @@ public class DocumentController {
         }
         UserPrincipal user = DepartmentScope.currentUser();
         String requested = department == null ? null : Visibility.normalize(department);
-        String effectiveDepartment = DepartmentScope.effectiveDepartment(user, requested);
+        String effectiveDepartment = DepartmentScope.managementDepartment(user, requested);
         boolean includePending = user != null && (user.isAdmin() || user.isDeptAdmin());
         return documentManageService.listDocuments(effectiveDepartment, page, size, status, includePending);
     }
@@ -96,7 +97,7 @@ public class DocumentController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "没有权限查看回收站");
         }
         String requested = department == null ? null : Visibility.normalize(department);
-        String effectiveDepartment = DepartmentScope.effectiveDepartment(user, requested);
+        String effectiveDepartment = DepartmentScope.managementDepartment(user, requested);
         return documentManageService.listTrash(effectiveDepartment, page, size);
     }
 

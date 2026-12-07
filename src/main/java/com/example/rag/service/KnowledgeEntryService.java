@@ -176,7 +176,7 @@ public class KnowledgeEntryService {
     }
 
     /**
-     * 条目清单：department 为 null 只列全员可见的，传了列全员加该部门的。
+     * 条目清单：department 为 null 表示不限范围（管理员未指定部门，看全部），传了列全员加该部门的。
      * 管理视角（includePending=true）看全部状态；普通视角只看已发布的，外加本人写的
      * （编辑写的条目待审批时自己还能看到、能改，不至于在清单里消失）。
      */
@@ -191,11 +191,8 @@ public class KnowledgeEntryService {
         StringBuilder where = new StringBuilder("NOT EXISTS (SELECT 1 FROM document d "
                 + "WHERE d.source = knowledge_entry.source AND d.deleted_at IS NOT NULL) AND ");
         List<Object> params = new ArrayList<>();
-        if (department == null) {
-            where.append("visibility = ?");
-            params.add(Visibility.ALL);
-        } else {
-            where.append("visibility IN (?, ?)");
+        if (department != null) {
+            where.append("visibility IN (?, ?) AND ");
             params.add(Visibility.ALL);
             params.add(department);
         }

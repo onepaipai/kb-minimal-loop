@@ -76,3 +76,4 @@
 74. 批量操作分层：批量删/审批/改可见性集中在 `DocumentBatchController`（只做校验与权限预检）+ `DocumentBatchService`（执行），单条审批与批量审批共用 `reviewOne`；文档清单与审批结果行为与拆分前一致，`DocumentBatchControllerTest` / `DocumentBatchServiceTest` 通过
 75. 文档回收站：删除文档只移入回收站，正常清单与问答都查不到；管理员/部门管理员能按范围查看回收站并恢复，恢复后审批状态和原件仍保持；知识条目来源与文档一起隐藏，恢复后状态同步
 76. 回收站永久删除与批量操作：管理员可永久删除并清理块、版本、原件和关联条目；批量恢复/永久删除支持 1-50 条，先统一校验权限；普通用户不能访问回收站，部门管理员不能永久删除；审计日志记录 DELETE_DOC、RESTORE_DOC、PURGE_DOC
+77. 管理查询的可见范围：管理员不传 `department` 调 `/api/documents` 与 `/api/documents/trash` 能看到部门文档（不限范围），传 `department` 则只列全员可见加该部门；部门管理员只看到全员可见和本部门文档；无部门的普通用户只看到全员可见的文档，传具体部门报 403

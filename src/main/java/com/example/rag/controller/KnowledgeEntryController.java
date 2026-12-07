@@ -74,7 +74,7 @@ public class KnowledgeEntryController {
         if (department != null) {
             requested = Visibility.normalize(department);
         }
-        String effectiveDepartment = DepartmentScope.effectiveDepartment(user, requested);
+        String effectiveDepartment = DepartmentScope.managementDepartment(user, requested);
         boolean includePending = user != null && (user.isAdmin() || user.isDeptAdmin());
         // 非管理视角带上调用者：本人写的待审批条目也能在清单里看到（编辑不至于找不到自己刚写的条目）
         String callerUsername = null;
