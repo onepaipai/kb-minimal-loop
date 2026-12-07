@@ -1,5 +1,5 @@
 /* 新增功能模块：原件下载/预览、批量删除、仅搜索、趋势图。
-   依赖 app.js 的全局 api/showMessage/$/currentUser/docsPage/loadDocuments 等。 */
+   依赖 core.js 的全局 api/showMessage/$/currentUser/docsPage 与 documents.js 的 loadDocuments 等。 */
 
 /** 近 7 天趋势：纯 SVG 柱状图，无图表库；反馈、盲区、入库三组按天分组。 */
 async function loadTrend() {

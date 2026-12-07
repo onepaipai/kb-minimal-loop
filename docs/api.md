@@ -4,7 +4,7 @@
 
 ## 前端页面
 
-浏览器打开 `http://localhost:8080/` 即可用：企业级外壳——登录页左品牌区右表单；登录后默认进总览仪表盘，统计（入库文档、知识块、注册用户、待审批文档、问答好评率）全部来自真实接口，另有快捷操作与最近入库文档；左侧深色边栏是导航，按“工作台（总览、问答）/ 知识管理（文档管理、回收站、知识条目、标准答案）/ 运营管理（通知、审批、知识盲区）/ 系统管理（部门管理、审计日志、用户管理、API 密钥）/ 个人（改密码、我的收藏）”分组展示并按角色显隐与会话列表（新建、切换、删除对话，记录存服务端 /api/sessions，跨设备同步）；问答是中央对话气泡（默认流式逐字出，引用分数与原文显示在回答下方，回答下有好评/差评按钮），输入框上方有示例问题，Enter 发送、Shift+Enter 换行；上传文档走异步入库（提交后轮询任务状态，完成后刷新清单）、清单与删除、审批、部门管理、审计日志、用户管理、改密码、双因素开关在侧边栏切视图打开。Access Token 存浏览器 localStorage，8 小时有效；过期后前端先用 Refresh Token（7 天）自动换一对新 Token 再重试，换不到才回登录页。静态文件在 `src/main/resources/static/`（`index.html`、`tabler.min.css`、`styles.css`、`theme.css`、`features.js`、`app.js`、`ui-enhance.js`，无构建步骤）；样式用 Tabler v1.7.5（MIT，GitHub tabler/tabler 的 release 构建，`tabler.min.css` 直接放在 static/ 里本地引入，不依赖外网）；`/api/**` 之外的请求全部放行，所以页面不需要登录就能打开，调接口时才要 Token。
+浏览器打开 `http://localhost:8080/` 即可用：企业级外壳——登录页左品牌区右表单；登录后默认进总览仪表盘，统计（入库文档、知识块、注册用户、待审批文档、问答好评率）全部来自真实接口，另有快捷操作与最近入库文档；左侧深色边栏是导航，按“工作台（总览、问答）/ 知识管理（文档管理、回收站、知识条目、标准答案）/ 运营管理（通知、审批、知识盲区）/ 系统管理（部门管理、审计日志、用户管理、API 密钥）/ 个人（改密码、我的收藏）”分组展示并按角色显隐与会话列表（新建、切换、删除对话，记录存服务端 /api/sessions，跨设备同步）；问答是中央对话气泡（默认流式逐字出，引用分数与原文显示在回答下方，回答下有好评/差评按钮），输入框上方有示例问题，Enter 发送、Shift+Enter 换行；上传文档走异步入库（提交后轮询任务状态，完成后刷新清单）、清单与删除、审批、部门管理、审计日志、用户管理、改密码、双因素开关在侧边栏切视图打开。Access Token 存浏览器 localStorage，8 小时有效；过期后前端先用 Refresh Token（7 天）自动换一对新 Token 再重试，换不到才回登录页。静态文件在 `src/main/resources/static/`（`index.html`、`tabler.min.css`、`styles.css`、`theme.css`，以及 `core.js`、`chat.js`、`views.js`、`documents.js`、`admin.js`、`content.js`、`features.js`、`ui-enhance.js`、`events.js` 九个原生 JS 模块，无构建步骤，按此顺序加载）；样式用 Tabler v1.7.5（MIT，GitHub tabler/tabler 的 release 构建，`tabler.min.css` 直接放在 static/ 里本地引入，不依赖外网）；`/api/**` 之外的请求全部放行，所以页面不需要登录就能打开，调接口时才要 Token。
 
 ## 鉴权（除登录外所有接口都要带 Token）
 
@@ -86,7 +86,7 @@ curl -X POST http://localhost:8080/api/ask -H "Authorization: Bearer $TOKEN" -H 
 
 - `sources` 第 i 个元素对应回答中的 `[i]` 引用编号；`hits` 同时给出每条引用的综合分与命中的原文块。检索是混合的：向量检索（语义）+ 关键词检索（SQL ILIKE 候选，中文按二字滑动分词，按词频总分排序），两路用 RRF（倒数排名融合，k=60）合并取前 N；`hits.score` 是 RRF 融合分（约 0–0.03，越大越相关），不再是余弦相似度；`minScore` 只卡向量那一路，关键词命中的块不受它限制。无命中时不调模型，整段版与流式版都直接回“资料里没找到”；整段版回答返回前会删掉超出引用范围的编号。
 - 可选入参：`sources` 数组（只在指定文档内检索）、`sessionId`（多轮追问，同会话保留问答历史）、`maxResults`（1–20，默认 5）、`minScore`（0–1，默认 0.55）、`department`（部门代号；有归属部门的用户只能查本部门，传别的报 403，管理员可用该参数指定部门，不传只查全员可见的）。
-- 权限过滤在 pgvector 检索内完成（`visibility`、`status` 与 `sources` 用 `Filter.and` 组合），没权限的块和待审批的块连 prompt 都不进；已入库但没有 `visibility` 或 `status` 字段的旧块查不到，先跑回填 SQL（见 [架构](architecture.md)）。
+- 权限过滤在 pgvector 检索内完成（`visibility`、`status` 与 `sources` 用 `Filter.and` 组合），没权限的块和待审批的块连 prompt 都不进。
 
 ```bash
 # 定向检索

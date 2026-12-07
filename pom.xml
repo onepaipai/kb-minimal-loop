@@ -12,10 +12,10 @@
     </parent>
 
     <groupId>com.example</groupId>
-    <artifactId>kb-minimal-loop</artifactId>
+    <artifactId>rag-java</artifactId>
     <version>1.0.0</version>
-    <name>kb-minimal-loop</name>
-    <description>AI 知识库最小闭环：文档入库 + 检索问答</description>
+    <name>rag-java</name>
+    <description>企业知识库问答系统：文档入库 + 混合检索 + 带引用的流式问答</description>
 
     <properties>
         <java.version>17</java.version>
@@ -129,8 +129,8 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
-                    <!-- 启动入口：com.example.kb.KbApplication（仓库内只有这一套实现） -->
-                    <mainClass>com.example.kb.KbApplication</mainClass>
+                    <!-- 启动入口：com.example.rag.RagApplication（仓库内只有这一套实现） -->
+                    <mainClass>com.example.rag.RagApplication</mainClass>
                 </configuration>
             </plugin>
         </plugins>

@@ -1,4 +1,4 @@
-# kb-minimal-loop —— AI 知识库最小闭环
+# Rag_Java —— 企业知识库问答系统
 
 上传文档（.txt/.pdf/.doc/.docx/.md/.java）→ 结构感知切块（800/150，标题/表格/代码围栏）→ DashScope 向量化 → 存入 Neon Postgres（pgvector）→ 提问时混合检索（向量 + 关键词，RRF 融合，qwen3-rerank 重排）→ DeepSeek 带 `[1][2]` 引用作答（引用先过范围与文本依据两道校验）；另有流式问答（SSE）、Java 单文件代码知识库、四档角色与部门权限、文档审批发布、文档回收站、审计日志、TOTP 双因素、Refresh Token 续期、OIDC 企业登录、异步入库、健康检查。
 
@@ -29,13 +29,13 @@ curl -X POST http://localhost:8080/api/ask -H "Authorization: Bearer $TOKEN" -H 
 - [部署](docs/deployment.md)——Neon、环境变量、启动
 - [验收](docs/acceptance.md)——76 条验收清单
 
-`docs/samples/` 下为示例文档（请假 / 报销 / 考勤制度），可直接上传验证。前端企业级单页在 `src/main/resources/static/`（`index.html`、`styles.css` 基础布局 + `theme.css` 设计系统覆盖层、`app.js` 主体 + `features.js` / `ui-enhance.js` 功能模块，无构建步骤，样式为 Tabler v1.7.5 的 `tabler.min.css`，支持明暗主题，启动后打开 `http://localhost:8080/`）。侧栏导航按“工作台 / 知识管理 / 运营管理 / 系统管理 / 个人”分组；总览带页头主次操作、状态统计与最近入库文档；文档管理与回收站用统一工具栏（左侧筛选刷新、右侧批量操作）和状态 Badge 展示。
+`docs/samples/` 下为示例文档（请假 / 报销 / 考勤制度），可直接上传验证。前端企业级单页在 `src/main/resources/static/`（`index.html`、`styles.css` 基础布局 + `theme.css` 设计系统覆盖层；原生 JS 按视图拆成 `core.js` / `chat.js` / `views.js` / `documents.js` / `admin.js` / `content.js` / `features.js` / `ui-enhance.js` / `events.js` 九个文件，按此顺序加载，无构建步骤；样式为 Tabler v1.7.5 的 `tabler.min.css`，支持明暗主题，启动后打开 `http://localhost:8080/`）。侧栏导航按“工作台 / 知识管理 / 运营管理 / 系统管理 / 个人”分组；总览带页头主次操作、状态统计与最近入库文档；文档管理与回收站用统一工具栏（左侧筛选刷新、右侧批量操作）和状态 Badge 展示。
 
 ## 代码结构
 
 ```text
-src/main/java/com/example/kb/
-├── KbApplication.java                 # 启动类
+src/main/java/com/example/rag/
+├── RagApplication.java                # 启动类
 ├── config/                            # 按提供方拆分，一类 Bean 一个配置
 │   ├── ChatModelConfig.java           # DeepSeek 聊天 + 流式聊天
 │   ├── EmbeddingConfig.java           # DashScope 向量 + 切块器
@@ -104,8 +104,9 @@ src/main/java/com/example/kb/
 │   ├── RerankConfig.java              # 重排专用的 RestClient Bean（带超时）
 │   ├── RerankProperties.java          # 重排配置 app.rerank.*
 │   ├── DocumentManageService.java     # 文档清单、删除、审批状态、版本号、回滚、旧版清理
+│   ├── DocumentVersionRepository.java  # document/document_version 事实表读写
+│   ├── ChunkStore.java                 # 块的向量删除与检索用的元数据投影
 │   ├── DepartmentService.java         # 部门注册表
-│   ├── DepartmentBootstrap.java       # 启动时从已入库块回填部门
 │   ├── AuditService.java              # 审计日志
 │   ├── FeedbackService.java           # 问答反馈统计
 │   ├── NotificationService.java       # 站内通知（待审批提醒、审批结果）
@@ -121,6 +122,8 @@ src/main/java/com/example/kb/
 │   └── MetadataKeys.java              # 块元数据键集中定义
 ├── common/                            # 跨层共用
 │   ├── Visibility.java                # 可见性 / 部门代号：all 或小写代号，入口统一校验
+│   ├── TextUtils.java                 # 字符串清洗与多值归一（标签、关键词共用）
+│   ├── RequestValidation.java         # 接口入参边界校验
 │   └── exception/                     # 统一异常处理与错误体
 │       ├── GlobalExceptionHandler.java
 │       └── ErrorResponse.java

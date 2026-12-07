@@ -39,7 +39,7 @@
 37. 问答反馈：对一条回答点好评，管理员调 `/api/admin/feedback/stats` 的 total 加 1、好评率变化
 38. 审计日志：上传、删除、审批、建用户、登录、问答后，管理员调 `/api/admin/audit-logs` 能看到对应记录（最新在前，分页正常）；部门管理员调审计日志返回 403
 39. 健康检查：`GET /actuator/health` 不用登录返回 `{"status":"UP"}`；`GET /actuator/prometheus` 不带 Token 返回 401，带 Token 能拿到指标
-40. 旧数据回填：对已有 visibility 但没有 status 的块跑架构文档里的 status 回填 SQL 后，问答能查到它们；回填前问答查不到（须先回填 visibility 与 status 两条）
+40. 版本事实源唯一：同名字档重新上传生成 v2，清单只显示当前版；`GET /api/document/versions` 返回全部版本号；预览与下载能分别取到 v1 与 v2 的内容；回滚到 v1 后当前版指针回到 v1
 41. 神经重排：`RERANK_ENABLED=true` 时问答的 `hits.score` 是重排相关度（0-1）；重排接口失败或 `RERANK_ENABLED=false` 时问答仍正常，顺序回落 RRF 融合
 42. 同义词与错别字：问“休假”能命中只写“请假”的块；问“请加制度”（错别字）仍能命中“请假制度”的块（ILIKE 无命中时 pg_trgm 兜底）
 43. 版本回滚：同一文档传两次后版本号是 2，清单里块数只算当前版；调 `POST /api/document/rollback?source=...&version=1` 后清单版本回到 1，问答查到的是旧版内容；回滚到当前版或不存在的版本报 400/404；没批过的旧版回滚后还是待审批，问答查不到
@@ -62,7 +62,7 @@
 60. 提问即落库：流式/整段问答发出后立刻查 `GET /api/sessions/{id}/messages` 就能看到 user 消息，回答完成后才有 assistant 消息；中途刷新页面该提问仍在历史里；流式出错时保留已落库的提问；sessionId 为空时不建会话（约定不变）
 61. 前端新入口：文档清单有"下载/预览/批量删除"，问答区有"仅搜索"，FAQ/知识条目/会话清单有"批量删除"，总览有趋势图，各按钮都能正常调对应接口且错误有提示
 62. 原件容量治理：`BLOB_ENABLED=false` 时上传文件仍正常入库但清单 `hasBlob=false`、下载返回 404；单文件超过 `BLOB_MAX_SIZE_MB`（默认 10MB）时跳过保存且入库不失败；在线撰写的知识条目不产生原件（`hasBlob=false`），但 `/api/document/preview` 仍能读到它的全文
-63. 前端拆分与检索主干：`features.js` 单独加载且在 `app.js` 之前，页面打开后所有新功能按钮仍可用；`RagService.retrieveChunks` 是唯一检索主干，`/api/search` 与 `/api/ask` 的命中块在同一数据下完全一致（权限、过滤、重排规则不再有两份实现）
+63. 前端拆分与检索主干：前端按视图拆成 `core.js`/`chat.js`/`views.js`/`documents.js`/`admin.js`/`content.js`/`features.js`/`ui-enhance.js`/`events.js` 九个文件，按此顺序加载后页面打开所有功能按钮都可用；`RagService.retrieveChunks` 是唯一检索主干，`/api/search` 与 `/api/ask` 的命中块在同一数据下完全一致（权限、过滤、重排规则不再有两份实现）
 64. 问答提速：`HybridSearchService` 的向量路与关键词路并发发起（结果与串行一致）；重排候选数 10、读超时 3 秒且失败仍回退 RRF；同一问题 30 秒内重复提问复用 embedding 缓存；喂模型的历史降到 6 条；聊天/向量客户端配显式超时
 65. 问答交互：发送后出现"检索中…/生成中…"加载态与停止生成按钮，首 token 到后清除；流式答案增量追加（不整段重写）；点停止后请求中断、已出字保留；回答气泡有复制、重新生成、收藏按钮，错误气泡有错误色提示
 66. 导出：管理员在文档/审计/盲区/会话工具栏点导出能拿到 CSV（带 UTF-8 BOM）、JSON 或 Markdown 文件；`dataset`/`format` 传非法值返回 400；非管理员返回 403
