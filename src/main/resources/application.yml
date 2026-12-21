@@ -18,13 +18,17 @@ spring:
 
 langchain4j:
   deepseek:
-    api-key: ${DEEPSEEK_API_KEY}
-    base-url: https://api.deepseek.com
-    model-name: deepseek-flash
+    # 云端沿用 DEEPSEEK_API_KEY；本地模式设 CHAT_API_KEY 任意占位值（如 ollama）即可
+    api-key: ${CHAT_API_KEY:${DEEPSEEK_API_KEY:ollama}}
+    # 本地模式指向 OpenAI 兼容端点，如 http://localhost:11434/v1
+    base-url: ${CHAT_BASE_URL:https://api.deepseek.com}
+    model-name: ${CHAT_MODEL:deepseek-flash}
   dashscope:
-    api-key: ${DASHSCOPE_API_KEY}
-    base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
-    model-name: text-embedding-v4
+    # 云端沿用 DASHSCOPE_API_KEY；本地模式设 EMBEDDING_API_KEY 任意占位值（如 ollama）即可
+    api-key: ${EMBEDDING_API_KEY:${DASHSCOPE_API_KEY:ollama}}
+    # 本地模式指向 OpenAI 兼容端点，如 http://localhost:11434/v1
+    base-url: ${EMBEDDING_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    model-name: ${EMBEDDING_MODEL:text-embedding-v4}
 
 app:
   blob:
