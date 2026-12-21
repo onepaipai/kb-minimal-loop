@@ -15,12 +15,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * API Key 鉴权过滤器：请求头 X-API-Key 有效则把 Key 主人放进 SecurityContext。
- * 只对数据接口生效，/api/admin/** 与 /api/auth/** 不认 Key（管理操作与登录只能用 JWT）。
- * scope 为 ask 的 Key 只能调问答与清单接口（ask、ask-stream、bot/ask、documents、versions），调别的直接按没登录处理。
- * 放在 JwtAuthenticationFilter 之前：两个都带时 JWT 优先（后执行的覆盖）。
- */
+/** API Key 鉴权过滤器：请求头 X-API-Key 有效则把 Key 主人放进 SecurityContext。 */
 @Component
 public class ApiKeyAuthFilter extends OncePerRequestFilter {
 

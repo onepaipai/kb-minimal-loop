@@ -1,5 +1,6 @@
 package com.example.rag.service;
 
+import com.example.rag.common.Codes;
 import com.example.rag.security.UserPrincipal;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -8,10 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 文档批量操作与单条审批的公共执行层：Controller 只做入参校验与权限预检，
- * 具体的状态变更、条目同步、审计与通知集中在这里，避免单条/批量两套逻辑漂移。
- */
+/** 文档批量操作与单条审批的公共执行层：Controller 只做入参校验与权限预检， 具体的状态变更、条目同步、审计与通知集中在这里，避免单条/批量两套逻辑漂移。 */
 @Service
 public class DocumentBatchService {
 
@@ -38,8 +36,12 @@ public class DocumentBatchService {
         if (reason != null && !reason.isBlank()) {
             detail = detail + ",reason=" + reason.trim();
         }
-        auditService.record(user.username(), "approved".equals(status) ? "APPROVE" : "REJECT", source, detail);
-        notificationService.notifyDecision(source, user.username(), "approved".equals(status), reason);
+        String action = "REJECT";
+        if (Codes.DOC_APPROVED.equals(status)) {
+            action = "APPROVE";
+        }
+        auditService.record(user.username(), action, source, detail);
+        notificationService.notifyDecision(source, user.username(), Codes.DOC_APPROVED.equals(status), reason);
         return Map.of("source", source, "status", status, "chunks", chunks);
     }
 
@@ -50,7 +52,7 @@ public class DocumentBatchService {
         for (String source : sources) {
             try {
                 int chunks = documentManageService.deleteDocument(source, user.username()).getDeletedChunks();
-                auditService.record(user.username(), "DELETE_DOC", source, "deletedChunks=" + chunks);
+                auditService.record(user.username(), Codes.AUDIT_DELETE_DOC, source, "deletedChunks=" + chunks);
                 deleted.add(source);
             } catch (Exception e) {
                 failed.add(source + ": " + e.getMessage());
@@ -67,7 +69,7 @@ public class DocumentBatchService {
             try {
                 int versions = documentManageService.restoreDocument(source);
                 knowledgeEntryService.syncStatusBySource(source, documentManageService.currentStatus(source));
-                auditService.record(user.username(), "RESTORE_DOC", source, "restoredVersions=" + versions);
+                auditService.record(user.username(), Codes.AUDIT_RESTORE_DOC, source, "restoredVersions=" + versions);
                 restored.add(source);
             } catch (Exception e) {
                 failed.add(source + ": " + e.getMessage());
@@ -84,7 +86,7 @@ public class DocumentBatchService {
             try {
                 int chunks = documentManageService.permanentlyDeleteDocument(source).getDeletedChunks();
                 knowledgeEntryService.deleteBySource(source);
-                auditService.record(user.username(), "PURGE_DOC", source, "deletedChunks=" + chunks);
+                auditService.record(user.username(), Codes.AUDIT_PURGE_DOC, source, "deletedChunks=" + chunks);
                 deleted.add(source);
             } catch (Exception e) {
                 failed.add(source + ": " + e.getMessage());
@@ -116,7 +118,7 @@ public class DocumentBatchService {
         for (String source : sources) {
             try {
                 int chunks = documentManageService.updateVisibility(source, visibility);
-                auditService.record(user.username(), "VISIBILITY", source,
+                auditService.record(user.username(), Codes.AUDIT_VISIBILITY, source,
                         "visibility=" + visibility + ",chunks=" + chunks);
                 updated.add(source);
             } catch (Exception e) {

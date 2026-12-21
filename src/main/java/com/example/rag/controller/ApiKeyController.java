@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.example.rag.common.Codes;
 import com.example.rag.dto.ApiKeyCreateRequest;
 import com.example.rag.security.DepartmentScope;
 import com.example.rag.security.UserPrincipal;
@@ -20,10 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 对外 API Key 管理接口（仅管理员）：创建、列表、吊销。
- * Key 归创建者所有，权限就是创建者的角色；明文只在创建时返回一次，之后查不到。
- */
+/** 对外 API Key 管理接口（仅管理员）：创建、列表、吊销。 Key 归创建者所有，权限就是创建者的角色；明文只在创建时返回一次，之后查不到。 */
 @RestController
 @RequestMapping("/api/admin/api-keys")
 @PreAuthorize("hasRole('ADMIN')")
@@ -40,12 +38,17 @@ public class ApiKeyController {
     /** 建 Key：名字 1-64 字；scope 不传默认 all；expiresInDays 不传表示永不过期；返回的 key 明文只出现这一次，前端展示后即丢。 */
     @PostMapping
     public Map<String, Object> create(@RequestBody ApiKeyCreateRequest request) {
-        String name = request == null || request.name() == null ? "" : request.name().trim();
+        String name = "";
+        if (request.name() != null) {
+            name = request.name().trim();
+        }
         if (name.isEmpty() || name.length() > 64) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "名字 1-64 字");
         }
-        String scope = request.scope() == null || request.scope().isBlank() ? ApiKeyService.SCOPE_ALL
-                : request.scope().trim().toLowerCase();
+        String scope = ApiKeyService.SCOPE_ALL;
+        if (request.scope() != null && !request.scope().isBlank()) {
+            scope = request.scope().trim().toLowerCase();
+        }
         if (!ApiKeyService.SCOPE_ALL.equals(scope) && !ApiKeyService.SCOPE_ASK.equals(scope)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "scope 只能是 all 或 ask");
         }
@@ -61,7 +64,7 @@ public class ApiKeyController {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
-        auditService.record(user.username(), "CREATE_API_KEY", created.id().toString(),
+        auditService.record(user.username(), Codes.AUDIT_CREATE_API_KEY, created.id().toString(),
                 "name=" + name + " scope=" + scope);
         return Map.of("id", created.id().toString(), "key", created.rawKey());
     }
@@ -79,7 +82,7 @@ public class ApiKeyController {
         if (!apiKeyService.revoke(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "API Key 不存在或已吊销");
         }
-        auditService.record(user.username(), "REVOKE_API_KEY", id.toString(), "");
+        auditService.record(user.username(), Codes.AUDIT_REVOKE_API_KEY, id.toString(), "");
         return Map.of("id", id.toString(), "revoked", true);
     }
 }

@@ -2,6 +2,7 @@ package com.example.rag.service;
 
 import java.util.List;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.TextUtils;
 import com.example.rag.dto.DeleteDocumentResponse;
 import com.example.rag.dto.DocumentListResponse;
@@ -13,11 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 知识库文档管理服务：清单、版本、审批、回滚、批次补偿和原件生命周期。
- * 版本与审批状态的事实来源是 document_version 表，块上的状态只是检索过滤用的投影，
- * 两边在这里同一个事务里同步。
- */
+/** 知识库文档管理服务：清单、版本、审批、回滚、批次补偿和原件生命周期。 版本与审批状态的事实来源是 document_version 表，块上的状态只是检索过滤用的投影， 两边在这里同一个事务里同步。 */
 @Service
 public class DocumentManageService {
 
@@ -199,7 +196,10 @@ public class DocumentManageService {
         }
         chunkStore.supersedeVersion(source, current);
         versionRepository.supersedeVersion(source, current);
-        String restoredStatus = target.prevStatus() == null ? "approved" : target.prevStatus();
+        String restoredStatus = target.prevStatus();
+        if (restoredStatus == null) {
+            restoredStatus = Codes.DOC_APPROVED;
+        }
         chunkStore.restoreVersionStatus(source, version, restoredStatus);
         int restored = versionRepository.restoreVersion(source, version, restoredStatus);
         versionRepository.updateCurrentVersion(source, version);
@@ -302,7 +302,10 @@ public class DocumentManageService {
         if (version != null && version < 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version 必须大于 0");
         }
-        int targetVersion = version == null ? publishedVersion(source) : version;
+        int targetVersion = version;
+        if (version == null) {
+            targetVersion = publishedVersion(source);
+        }
         return chunkStore.previewText(source, targetVersion);
     }
 
@@ -339,7 +342,7 @@ public class DocumentManageService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "入库批次块数无效");
         }
         versionRepository.updateChunkCount(source, target.version(), chunkCount);
-        if ("pending".equals(status)) {
+        if (Codes.DOC_PENDING.equals(status)) {
             versionRepository.updateVersionState(source, target.version(), status,
                     DocumentVersionRepository.LIFECYCLE_PENDING);
             return;
@@ -402,7 +405,7 @@ public class DocumentManageService {
         }
         versionRepository.ensureDocument(source);
         versionRepository.lockCurrentVersion(source);
-        if ("approved".equals(status) || "rejected".equals(status)) {
+        if (Codes.DOC_APPROVED.equals(status) || Codes.DOC_REJECTED.equals(status)) {
             versionRepository.publishVersionState(source, version, status);
             versionRepository.supersedeOtherVersions(source, version);
             chunkStore.supersedeOtherVersions(source, version);

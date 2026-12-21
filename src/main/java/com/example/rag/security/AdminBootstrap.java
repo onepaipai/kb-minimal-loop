@@ -1,5 +1,7 @@
 package com.example.rag.security;
 
+import com.example.rag.common.Codes;
+
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -9,10 +11,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-/**
- * 初始管理员播种：库里没有任何 ADMIN 时创建一个。
- * 账号密码走环境变量 ADMIN_USERNAME（默认 admin）/ ADMIN_PASSWORD；不配密码则随机生成并打在启动日志里（与 Spring Boot 默认生成密码同一做法），登录后请立即修改。
- */
+/** 初始管理员播种：库里没有任何 ADMIN 时创建一个。 */
 @Component
 public class AdminBootstrap {
 
@@ -42,7 +41,7 @@ public class AdminBootstrap {
         String password = adminPassword.isBlank()
                 ? UUID.randomUUID().toString().replace("-", "").substring(0, 16)
                 : adminPassword;
-        userService.createUser(adminUsername, password, "ADMIN", null);
+        userService.createUser(adminUsername, password, Codes.ROLE_ADMIN, null);
         if (adminPassword.isBlank()) {
             log.warn("未配置 ADMIN_PASSWORD，已随机生成初始管理员密码，登录后请立即修改：账号 {}，密码 {}", adminUsername, password);
         } else {

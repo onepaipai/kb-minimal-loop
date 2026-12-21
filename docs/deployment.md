@@ -7,7 +7,9 @@
 - DeepSeek 平台 API Key、阿里云 DashScope API Key
 - 扫描版 PDF 要 OCR 时才需要：服务器装 Tesseract（Linux：`sudo apt install tesseract-ocr`，中文再加 `tesseract-ocr-chi-sim`；Windows：去 tesseract 官网下安装包，装完把安装目录加进 PATH）。没装也不影响启动，只是扫描版 PDF 上传会报 400；普通 PDF、Word、Excel、PPT 不需要它。
 
-## 环境变量（17 个，模型、数据库和 JWT_SECRET 共 6 个必填，其余可选）
+## 云端模式环境变量（17 个，模型、数据库和 JWT_SECRET 共 6 个必填，其余可选）
+
+以下为云端模式。本地模式另见文末[本地模式](#本地模式模型与数据库均不出内网)章节。
 
 | 变量 | 说明 | 示例 |
 | --- | --- | --- |
@@ -85,3 +87,58 @@ curl -X POST http://localhost:8080/api/auth/login -H "Content-Type: application/
 - 上传上限：单文件 20MB（PDF 带图体积大），请求总量 30MB，超出直接拒绝；超过 5MB 的旧说法已作废，以 `application.yml` 的 `spring.servlet.multipart` 为准。
 - 上传的 `.txt` 必须 UTF-8 编码，否则中文会乱码。
 - Tika 包体积大，打包与首次解析偏慢属正常；Tika 不含 OCR，扫描版 PDF 返回 400。
+
+## 本地模式（模型与数据库均不出内网）
+
+同一套代码支持两种部署形态，部署时二选一：
+
+- **云端模式**：按上面的环境变量表配置，聊天走 DeepSeek、向量与重排走 DashScope、数据库走 Neon。
+- **本地模式**：聊天与向量改指向本地 OpenAI 兼容服务，重排关掉，数据库改指向自建 Postgres。
+
+模型与向量地址已做成环境变量占位符，无需改代码、无需改表结构（向量维度固定 1024）。
+
+### 本地模式环境变量
+
+| 变量 | 说明 | 示例 |
+| --- | --- | --- |
+| `CHAT_BASE_URL` | 本地聊天模型端点，须 OpenAI 兼容 | `http://localhost:11434/v1` |
+| `CHAT_MODEL` | 本地聊天模型名 | `qwen2.5:7b` |
+| `CHAT_API_KEY` | 任意占位值（本地服务不校验 key 时也必须非空） | `ollama` |
+| `EMBEDDING_BASE_URL` | 本地向量模型端点，须 OpenAI 兼容 | `http://localhost:11434/v1` |
+| `EMBEDDING_MODEL` | 本地向量模型名，**须输出 1024 维** | `bge-large-zh-v1.5` |
+| `EMBEDDING_API_KEY` | 任意占位值 | `ollama` |
+| `RERANK_ENABLED` | 本地模式设为 `false`，回退 RRF 融合顺序 | `false` |
+| `DB_URL` / `DB_USER` / `DB_PASSWORD` | 指向自建 Postgres | `jdbc:postgresql://localhost:5432/ragdb` |
+| `JWT_SECRET` | 至少 32 字符，同云端模式 | `换成你自己的长随机串` |
+
+云端模式的 `DEEPSEEK_API_KEY` / `DASHSCOPE_API_KEY` 在本地模式可不配：占位符优先级为 `CHAT_API_KEY` > `DEEPSEEK_API_KEY` > `ollama`（向量侧同理）。
+
+本地模型服务须提供 OpenAI 兼容的 `/chat/completions` 与 `/embeddings` 端点（Ollama、vLLM、LM Studio 等均支持）。**向量模型必须输出 1024 维**：维度与 `EmbeddingConfig.EMBEDDING_DIMENSION`、`schema.sql` 的 `embedding vector(1024)` 三处绑定，换其他维度的模型需改代码并重建表。
+
+### 本地数据库准备
+
+自建 Postgres 需安装 `vector`（pgvector）与 `pg_trgm` 扩展；应用启动时执行 `schema.sql`（均为 `IF NOT EXISTS`，可重复执行）会自动建扩展与表。存储层深度依赖 Postgres 专有语法（JSONB、ILIKE、pg_trgm、BYTEA、HNSW 等），不能用 MySQL 替代。
+
+### 换模型后的数据迁移
+
+**换用本地 embedding 模型后，存量向量必须重新入库**：即使同为 1024 维，不同模型生成的向量不在同一空间，混用会导致检索结果错乱。删除原文档后重新上传即可走新模型重新切块入库。
+
+### 本地模式启动示例
+
+```bash
+export CHAT_BASE_URL=http://localhost:11434/v1
+export CHAT_MODEL=qwen2.5:7b
+export CHAT_API_KEY=ollama
+export EMBEDDING_BASE_URL=http://localhost:11434/v1
+export EMBEDDING_MODEL=bge-large-zh-v1.5
+export EMBEDDING_API_KEY=ollama
+export RERANK_ENABLED=false
+export DB_URL='jdbc:postgresql://localhost:5432/ragdb'
+export DB_USER=rag
+export DB_PASSWORD=xxx
+export JWT_SECRET='换成你自己的长随机串'
+export JAVA_HOME=/d/Java/Java17
+mvn clean spring-boot:run
+```
+
+> 注意：云端模式漏配 Key 现在不会导致启动失败（占位符有默认值 `ollama`），而是调用模型时返回 401。云端部署务必确认 `DEEPSEEK_API_KEY` 与 `DASHSCOPE_API_KEY` 已正确配置。

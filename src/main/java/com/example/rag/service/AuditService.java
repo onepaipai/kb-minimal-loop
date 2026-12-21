@@ -9,10 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/**
- * 审计日志：谁、在什么时候、对什么做了什么（登录、上传、删除、审批、建用户、改密码、问答）。
- * 只增不改；记录失败绝不影响主流程（记不进去只打一条 WARN）。
- */
+/** 审计日志：谁、在什么时候、对什么做了什么（登录、上传、删除、审批、建用户、改密码、问答）。 只增不改；记录失败绝不影响主流程（记不进去只打一条 WARN）。 */
 @Service
 public class AuditService {
 
@@ -31,8 +28,10 @@ public class AuditService {
 
     public void record(String username, String action, String target, String detail) {
         try {
-            String cleanDetail = detail == null ? null
-                    : detail.length() > MAX_DETAIL_LENGTH ? detail.substring(0, MAX_DETAIL_LENGTH) : detail;
+            String cleanDetail = detail;
+            if (cleanDetail != null && cleanDetail.length() > MAX_DETAIL_LENGTH) {
+                cleanDetail = cleanDetail.substring(0, MAX_DETAIL_LENGTH);
+            }
             jdbcTemplate.update("INSERT INTO audit_log(id, username, action, target, detail) VALUES (?, ?, ?, ?, ?)",
                     UUID.randomUUID(), username, action, target, cleanDetail);
         } catch (Exception e) {
@@ -53,6 +52,9 @@ public class AuditService {
 
     public int countLogs() {
         Integer count = jdbcTemplate.queryForObject("SELECT count(*) FROM audit_log", Integer.class);
-        return count == null ? 0 : count;
+        if (count == null) {
+            return 0;
+        }
+        return count;
     }
 }

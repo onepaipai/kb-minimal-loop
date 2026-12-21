@@ -23,13 +23,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/**
- * 混合检索：向量检索 + 关键词检索（SQL ILIKE 候选、词频分排序），用 RRF（倒数排名融合）合并取前 N；
- * 开启重排时先多取 20 个候选，再用 qwen3-rerank 按“是否回答了这个问题”重排取前 N。
- * 向量分只看语义，关键词分只看字面命中，两路互补：问法换了词、向量分不够时关键词能兜底。
- * 分词带同义词扩展（synonyms.txt）；ILIKE 命中不足时 pg_trgm 模糊兜底（错别字、换说法）。
- * 返回的 score 是 RRF 融合分（不是余弦相似度），越大越相关；minScore 只卡向量那一路。重排开启时 score 是重排相关度（0-1）。
- */
+/** 混合检索：向量 + 关键词两路并发，RRF 融合后可选神经重排，返回前 N 块。 */
 @Service
 public class HybridSearchService {
 
@@ -66,10 +60,7 @@ public class HybridSearchService {
     public record RetrievedChunk(String text, String source, double score) {
     }
 
-    /**
-     * 两路检索再融合：向量路按 filter（可见性 + 状态 + 来源）查，关键词路用同样的权限条件查 SQL。
-     * department 为 null 表示只查全员可见；sources 为空表示不限来源。
-     */
+    /** 两路检索再融合：向量路按 filter（可见性 + 状态 + 来源）查，关键词路用同样的权限条件查 SQL。 department 为 null 表示只查全员可见；sources 为空表示不限来源。 */
     public List<RetrievedChunk> search(Embedding queryEmbedding, Filter filter, String question, String department,
                                        List<String> sources, int maxResults, double minScore) {
         // 两路互不依赖，并发发起；各自结果与串行完全一致，RRF 参数顺序不变
@@ -80,7 +71,10 @@ public class HybridSearchService {
         List<RetrievedChunk> vectorRanked = awaitSearch(vectorFuture);
         List<RetrievedChunk> keywordRanked = awaitSearch(keywordFuture);
         // 重排开启时融合多取候选再重排取前 N；关闭时直接取前 N，重排服务原样返回，不多一次调用
-        int fuseLimit = rerankService.isEnabled() ? RERANK_CANDIDATES : maxResults;
+        int fuseLimit = maxResults;
+        if (rerankService.isEnabled()) {
+            fuseLimit = RERANK_CANDIDATES;
+        }
         List<RetrievedChunk> fused = fuse(vectorRanked, keywordRanked, fuseLimit);
         return rerankService.rerank(question, fused, maxResults);
     }
@@ -99,7 +93,8 @@ public class HybridSearchService {
         }
     }
 
-    private List<RetrievedChunk> searchVector(Embedding queryEmbedding, Filter filter, int maxResults, double minScore) {
+    private List<RetrievedChunk> searchVector(Embedding queryEmbedding, Filter filter, int maxResults,
+                                              double minScore) {
         EmbeddingSearchRequest request = EmbeddingSearchRequest.builder()
                 .queryEmbedding(queryEmbedding)
                 .maxResults(Math.min(maxResults * VECTOR_OVERSAMPLE, HybridSearchSqlBuilder.KEYWORD_LIMIT))
@@ -110,16 +105,13 @@ public class HybridSearchService {
         List<RetrievedChunk> ranked = new ArrayList<>();
         for (EmbeddingMatch<TextSegment> match : result.matches()) {
             TextSegment segment = match.embedded();
-            ranked.add(new RetrievedChunk(segment.text(), segment.metadata().getString(MetadataKeys.SOURCE), match.score()));
+            ranked.add(new RetrievedChunk(segment.text(),
+                    segment.metadata().getString(MetadataKeys.SOURCE), match.score()));
         }
         return ranked;
     }
 
-    /**
-     * 关键词检索：问题分词后 text ILIKE 命中，按词频总分排序（同一个词出现 10 次的块比出现 1 次的更相关）；
-     * 权限条件与向量路一致，且只查已发布的块。
-     * ILIKE 命中少于 5 条时 pg_trgm 模糊兜底（错别字、换说法），补在精确命中后面。
-     */
+    /** 关键词检索：分词后 ILIKE 命中，按词频分排序，命中不足时 pg_trgm 模糊兜底。 */
     private List<RetrievedChunk> searchKeyword(String question, String department, List<String> sources) {
         List<String> tokens = tokenize(question);
         if (tokens.isEmpty()) {
@@ -162,10 +154,7 @@ public class HybridSearchService {
                 rs.getString("text"), rs.getString("source"), 0), params.toArray());
     }
 
-    /**
-     * pg_trgm 模糊兜底：词与块文本的 word_similarity≥0.2 才算命中，按各词最大相似度排；
-     * 出问题（比如扩展未装）时只记日志、返回空，不让兜底拖垮整次提问。
-     */
+    /** pg_trgm 模糊兜底：词与块文本的 word_similarity≥0.2 才算命中，按各词最大相似度排； 出问题（比如扩展未装）时只记日志、返回空，不让兜底拖垮整次提问。 */
     private List<RetrievedChunk> searchKeywordFuzzy(List<String> tokens, String department, List<String> sources) {
         try {
             StringBuilder sql = new StringBuilder(

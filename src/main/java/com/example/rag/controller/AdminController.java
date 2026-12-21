@@ -2,6 +2,7 @@ package com.example.rag.controller;
 
 import java.util.List;
 
+import com.example.rag.common.Codes;
 import com.example.rag.dto.AuditLogListResponse;
 import com.example.rag.dto.CreateUserRequest;
 import com.example.rag.dto.UpdateUserRequest;
@@ -24,10 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 管理接口：创建用户、查用户清单、查审计日志、看问答反馈统计、看知识盲区看板。
- * 用户管理：管理员管全部，部门管理员只管本部门的人；审计日志与反馈统计仅管理员能看。
- */
+/** 管理接口：创建用户、查用户清单、查审计日志、看问答反馈统计、看知识盲区看板。 用户管理：管理员管全部，部门管理员只管本部门的人；审计日志与反馈统计仅管理员能看。 */
 @RestController
 @RequestMapping("/api/admin")
 public class AdminController {
@@ -62,7 +60,7 @@ public class AdminController {
         }
         UserService.UserSummary created = userService.createUser(request.getUsername(), request.getPassword(),
                 request.getRole(), department);
-        auditService.record(caller.username(), "CREATE_USER", created.username(), "role=" + created.role());
+        auditService.record(caller.username(), Codes.AUDIT_CREATE_USER, created.username(), "role=" + created.role());
         return created;
     }
 
@@ -80,7 +78,7 @@ public class AdminController {
         UserPrincipal caller = DepartmentScope.requireCurrentUser();
         UserService.UserSummary updated = userService.updateUser(username, request.getRole(), request.getDepartment());
         refreshTokenService.revokeAllForUser(username);
-        auditService.record(caller.username(), "UPDATE_USER", updated.username(),
+        auditService.record(caller.username(), Codes.AUDIT_UPDATE_USER, updated.username(),
                 "role=" + updated.role() + " department=" + updated.department());
         return updated;
     }
@@ -108,10 +106,7 @@ public class AdminController {
         return feedbackService.stats();
     }
 
-    /**
-     * 知识盲区看板：没答上的问题按原文聚合，次数多在前；q 可选按问题过滤，limit 上限 100。
-     * 管理员看全部，部门管理员只看本部门的提问。
-     */
+    /** 知识盲区看板：没答上的问题按原文聚合，次数多在前；q 可选按问题过滤，limit 上限 100。 管理员看全部，部门管理员只看本部门的提问。 */
     @GetMapping("/miss-stats")
     @PreAuthorize("hasRole('ADMIN') or hasRole('DEPT_ADMIN')")
     public List<QuestionMissService.MissStat> missStats(@RequestParam(value = "q", required = false) String q,

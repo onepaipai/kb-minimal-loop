@@ -8,10 +8,7 @@ import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/**
- * 管理侧导出：审计日志、知识盲区、文档清单、会话消息四类，输出 CSV / JSON / Markdown。
- * 纯字符串拼接，不引入 POI/EasyExcel；行数上限 5000 防止大库一次拉爆。
- */
+/** 管理侧导出：审计日志、知识盲区、文档清单、会话消息四类，输出 CSV / JSON / Markdown。 纯字符串拼接，不引入 POI/EasyExcel；行数上限 5000 防止大库一次拉爆。 */
 @Service
 public class ExportService {
 
@@ -100,7 +97,10 @@ public class ExportService {
     }
 
     private static String csv(String value) {
-        return value == null ? "" : value.replace("\"", "\"\"");
+        if (value == null) {
+            return "";
+        }
+        return value.replace("\"", "\"\"");
     }
 
     private static String toMarkdown(List<List<String>> table) {
@@ -134,8 +134,12 @@ public class ExportService {
                 if (j > 0) {
                     sb.append(',');
                 }
+                String cell = "";
+                if (j < row.size()) {
+                    cell = row.get(j);
+                }
                 sb.append('"').append(json(header.get(j))).append("\":\"")
-                        .append(json(j < row.size() ? row.get(j) : "")).append('"');
+                        .append(json(cell)).append('"');
             }
             sb.append('}');
         }
@@ -143,7 +147,10 @@ public class ExportService {
     }
 
     private static String json(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
+        if (value == null) {
+            return "";
+        }
+        return value.replace("\\", "\\\\").replace("\"", "\\\"")
                 .replace("\n", "\\n").replace("\r", "\\r");
     }
 }

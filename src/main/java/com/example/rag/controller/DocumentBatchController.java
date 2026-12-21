@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.Visibility;
 import com.example.rag.dto.DocumentBatchDeleteRequest;
 import com.example.rag.dto.DocumentBatchReviewRequest;
@@ -37,7 +38,7 @@ public class DocumentBatchController {
     @PostMapping("/document/batch-delete")
     public Map<String, Object> batchDelete(@RequestBody DocumentBatchDeleteRequest request) {
         UserPrincipal user = DepartmentScope.requireCurrentUser();
-        List<String> sources = requireSources(request == null ? null : request.getSources());
+        List<String> sources = requireSources(request.getSources());
         for (String source : sources) {
             DepartmentScope.requireCanDeleteDocument(user, requireDocumentVisibility(source));
         }
@@ -48,7 +49,7 @@ public class DocumentBatchController {
     @PostMapping("/document/batch-restore")
     public Map<String, Object> batchRestore(@RequestBody DocumentBatchDeleteRequest request) {
         UserPrincipal user = DepartmentScope.requireCurrentUser();
-        List<String> sources = requireSources(request == null ? null : request.getSources());
+        List<String> sources = requireSources(request.getSources());
         for (String source : sources) {
             DepartmentScope.requireCanDeleteDocument(user, requireTrashVisibility(source));
         }
@@ -62,7 +63,7 @@ public class DocumentBatchController {
         if (!user.isAdmin()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只有管理员可以永久删除文档");
         }
-        List<String> sources = requireSources(request == null ? null : request.getSources());
+        List<String> sources = requireSources(request.getSources());
         for (String source : sources) {
             requireTrashVisibility(source);
         }
@@ -74,7 +75,7 @@ public class DocumentBatchController {
     public Map<String, Object> batchReview(@RequestBody DocumentBatchReviewRequest request) {
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         if (request == null || request.getStatus() == null
-                || !Set.of("approved", "rejected").contains(request.getStatus())) {
+                || !Set.of(Codes.DOC_APPROVED, Codes.DOC_REJECTED).contains(request.getStatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "status 只允许 approved 或 rejected");
         }
         List<String> sources = requireSources(request.getSources());

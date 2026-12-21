@@ -25,7 +25,10 @@ public class JdbcChatMemoryStore implements ChatMemoryStore {
         try {
             String json = jdbcTemplate.queryForObject(
                     "SELECT messages::text FROM chat_memory WHERE id = ?", String.class, memoryId.toString());
-            return json == null ? List.of() : ChatMessageDeserializer.messagesFromJson(json);
+            if (json == null) {
+                return List.of();
+            }
+            return ChatMessageDeserializer.messagesFromJson(json);
         } catch (EmptyResultDataAccessException e) {
             return List.of();
         }

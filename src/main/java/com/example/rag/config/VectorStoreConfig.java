@@ -13,11 +13,7 @@ import org.springframework.context.annotation.Configuration;
 
 import javax.sql.DataSource;
 
-/**
- * pgvector 向量库：复用 Spring Boot 按 spring.datasource.* 建好的 DataSource，
- * DB_URL 里的 ?sslmode=require 等参数完整保留（Neon 直连要求 SSL）；
- * 表结构由 schema.sql 负责，这里只做读写。
- */
+/** pgvector 向量库：复用 Spring 的 DataSource，保留 DB_URL 的 SSL 参数（Neon 直连要求）。 */
 @Configuration
 public class VectorStoreConfig {
 

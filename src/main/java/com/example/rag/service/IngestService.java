@@ -9,6 +9,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 import java.util.UUID;
 
+import com.example.rag.common.Codes;
 import com.example.rag.dto.IngestResponse;
 import dev.langchain4j.data.document.BlankDocumentException;
 import dev.langchain4j.data.document.Document;
@@ -26,10 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 文档入库服务：txt/md 直接读 UTF-8（保留 Markdown 结构供切块器按标题切），PDF/DOC/DOCX 走 Tika 解析，
- * 切块 → 向量化 → 存入 pgvector，同名文件整体替换。
- */
+/** 文档入库服务：txt/md 直接读 UTF-8（保留 Markdown 结构供切块器按标题切），PDF/DOC/DOCX 走 Tika 解析， 切块 → 向量化 → 存入 pgvector，同名文件整体替换。 */
 @Service
 public class IngestService {
 
@@ -56,17 +54,14 @@ public class IngestService {
                 .build();
     }
 
-    /**
-     * 按后缀分流解析入库：txt/md 直接按 UTF-8 读（md 走 Tika 会丢标题结构），其余交给 Tika 自动识别；
-     * 同名文件先入后删整体替换。
-     * status 为审批初始状态（管理员与本部门管理员直接发布，其余待审批），version 为同名替换的下一个版本号。
-     */
+    /** 按后缀分流解析入库：txt/md 直读 UTF-8，其余交给 Tika，同名文件整体替换。 */
     public IngestResponse ingest(MultipartFile file, String visibility, String status) throws IOException {
         return ingestBytes(file.getBytes(), file.getOriginalFilename(), visibility, status);
     }
 
     /** 同 ingest，但入参是已读进内存的字节数组，供异步入库在后台线程调用。 */
-    public IngestResponse ingestBytes(byte[] bytes, String fileName, String visibility, String status) throws IOException {
+    public IngestResponse ingestBytes(byte[] bytes, String fileName, String visibility, String status)
+            throws IOException {
         return ingestBytes(bytes, fileName, visibility, status, true);
     }
 
@@ -94,7 +89,7 @@ public class IngestService {
         metadata.put(MetadataKeys.VISIBILITY, visibility);
         metadata.put(MetadataKeys.BATCH, batch);
         // 先以 pending 入库（问答查不到）：入库中途断了旧版还活着，发布那一步再一个事务里改成目标状态并 supersede 旧版
-        metadata.put(MetadataKeys.STATUS, "pending");
+        metadata.put(MetadataKeys.STATUS, Codes.DOC_PENDING);
         metadata.put(MetadataKeys.VERSION, String.valueOf(version));
         try {
             Document document;
@@ -187,9 +182,7 @@ public class IngestService {
         }
     }
 
-    /**
-     * Tika 流式解析并重建 Document，手动补 source/visibility 元数据（Tika 不加，清单/删除/定向检索与权限过滤都依赖它）。
-     */
+    /** Tika 流式解析并重建 Document，手动补 source/visibility 元数据（Tika 不加，清单/删除/定向检索与权限过滤都依赖它）。 */
     private Document parseWithTika(byte[] bytes, Metadata metadata) throws IOException {
         try (InputStream inputStream = new ByteArrayInputStream(bytes)) {
             Document parsed;

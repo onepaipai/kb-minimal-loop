@@ -12,11 +12,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.stereotype.Service;
 
-/**
- * TOTP 双因素（RFC 6238，Google Authenticator 兼容）：HMAC-SHA1、30 秒一步、6 位数字。
- * 密钥用 Base32 存，校验时前后各容忍一步（手机与服务器时钟有偏差时仍能通过）。
- * SSO（企业微信/钉钉/OIDC）需要企业侧注册 IdP 拿 client 配置，无法在这里凭空接，登录加固先做到这一步。
- */
+/** TOTP 双因素（RFC 6238，Google Authenticator 兼容）：HMAC-SHA1、30 秒一步、6 位数字。 */
 @Service
 public class TotpService {
 

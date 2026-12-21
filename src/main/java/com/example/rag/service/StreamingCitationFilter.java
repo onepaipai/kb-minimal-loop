@@ -3,11 +3,7 @@ package com.example.rag.service;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * 流式引用过滤器：边收 token 边删超范围的引用编号，和整段版 sanitizeCitations 同一条规则。
- * 模型可能把 "[9]" 拆成 "[", "9", "]" 三个 token 发过来，所以以 "[" 开头的未闭合片段先攒着，
- * 等下一个 token 再定；流结束时 flush() 把攒着的片段按原样放出来（没闭合的 "[1" 本来就不是引用）。
- */
+/** 流式引用过滤器：边收 token 边删超范围的引用编号，和整段版 sanitizeCitations 同一条规则。 */
 public class StreamingCitationFilter {
 
     private static final Pattern CITATION = Pattern.compile("\\[(\\d+)\\]");
@@ -48,8 +44,12 @@ public class StreamingCitationFilter {
                 holdFrom = tail.start();
             }
         }
-        String processable = holdFrom >= 0 ? text.substring(0, holdFrom) : text;
-        String held = holdFrom >= 0 ? text.substring(holdFrom) : "";
+        String processable = text;
+        String held = "";
+        if (holdFrom >= 0) {
+            processable = text.substring(0, holdFrom);
+            held = text.substring(holdFrom);
+        }
         pending.append(held);
         return dropOutOfRange(processable);
     }
@@ -60,7 +60,10 @@ public class StreamingCitationFilter {
         StringBuffer result = new StringBuffer();
         while (matcher.find()) {
             int n = Integer.parseInt(matcher.group(1));
-            String replacement = n >= 1 && n <= hitCount ? matcher.group(0) : "";
+            String replacement = "";
+            if (n >= 1 && n <= hitCount) {
+                replacement = matcher.group(0);
+            }
             matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(result);

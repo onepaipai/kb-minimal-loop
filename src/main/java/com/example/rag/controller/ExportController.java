@@ -49,11 +49,15 @@ public class ExportController {
             System.arraycopy(body, 0, withBom, bom.length, body.length);
             body = withBom;
         }
-        String contentType = "json".equals(format) ? MediaType.APPLICATION_JSON_VALUE
-                : "md".equals(format) ? "text/markdown; charset=UTF-8" : "text/csv; charset=UTF-8";
+        String contentType = "text/csv; charset=UTF-8";
+        if ("json".equals(format)) {
+            contentType = MediaType.APPLICATION_JSON_VALUE;
+        } else if ("md".equals(format)) {
+            contentType = "text/markdown; charset=UTF-8";
+        }
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"" + dataset + "." + ("md".equals(format) ? "md" : format) + "\"")
+                        "attachment; filename=\"" + dataset + "." + format + "\"")
                 .contentType(MediaType.parseMediaType(contentType))
                 .body(body);
     }

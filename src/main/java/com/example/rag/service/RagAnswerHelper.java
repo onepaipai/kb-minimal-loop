@@ -14,7 +14,10 @@ final class RagAnswerHelper {
         StringBuffer result = new StringBuffer();
         while (matcher.find()) {
             int n = Integer.parseInt(matcher.group(1));
-            String replacement = n >= 1 && n <= hitCount ? matcher.group(0) : "";
+            String replacement = "";
+            if (n >= 1 && n <= hitCount) {
+                replacement = matcher.group(0);
+            }
             matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(result);

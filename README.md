@@ -8,6 +8,7 @@
 - LangChain4j 1.22.0（`langchain4j-pgvector` 显式 pin `1.22.0-beta32`，`langchain4j-open-ai` 同版本）
 - 聊天：DeepSeek `deepseek-flash`（`https://api.deepseek.com`）；向量：DashScope `text-embedding-v4`，1024 维（`https://dashscope.aliyuncs.com/compatible-mode/v1`）
 - 向量库：Neon 免费云 Postgres + pgvector（直连端点，不要 `-pooler` 端点）
+- 部署形态：云端 / 本地二选一，配置切换（见 [部署](docs/deployment.md) 的“本地模式”）。本地模式把聊天与向量指向任意 OpenAI 兼容端点（Ollama / vLLM / LM Studio）、关掉重排、数据库指向自建 Postgres，模型与数据均不出内网；向量维度固定 1024，换本地 embedding 模型后存量向量须重新入库
 
 ## 快速开始
 
@@ -87,7 +88,10 @@ src/main/java/com/example/rag/
 │   ├── IngestService.java             # 文档解析入库（txt 直读，其余走 Tika）
 │   ├── CodeIngestService.java         # Java 单文件入库（JavaParser 按方法切块）
 │   ├── DocumentChunker.java           # 结构感知切块（标题/表格/代码围栏，800/150）
+│   ├── DocumentBlockPacker.java       # 块打包：超长块按句/行/表格分组
+│   ├── DocumentBlockSplitter.java     # 块拆分：标题/表格/代码围栏边界识别
 │   ├── KnowledgeEntryService.java     # 知识条目入库、更新与版本管理
+│   ├── KnowledgeEntryPayloadHelper.java # 条目切块入库与通知的公共执行
 │   ├── FaqService.java                # 置顶标准答案匹配（问答优先返回）
 │   ├── QuestionMissService.java       # 知识盲区记录与聚合（问得多又答不上）
 │   ├── AsyncIngestService.java        # 异步入库提交（建任务、交后台线程）
@@ -95,9 +99,14 @@ src/main/java/com/example/rag/
 │   ├── IngestJobStore.java            # 入库任务存储口
 │   ├── JdbcIngestJobStore.java        # 入库任务的 JDBC 实现
 │   ├── RagService.java                # 检索问答（整段 + 流式共用 prepare）
+│   ├── RagPromptBuilder.java          # 拼引用上下文与系统提示词
+│   ├── RagAnswerHelper.java           # 答案引用编号清洗
 │   ├── CitationValidator.java         # 引用校验：编号有没有文本依据（纯函数）
 │   ├── StreamingCitationFilter.java   # 流式引用清洗：边收 token 边删超范围编号
 │   ├── HybridSearchService.java       # 混合检索（向量 + 关键词，RRF 融合；同义词扩展、pg_trgm 模糊兜底）
+│   ├── HybridSearchFuser.java         # RRF 倒数排名融合
+│   ├── HybridSearchSqlBuilder.java    # 关键词检索 SQL 与过滤条件拼装
+│   ├── HybridSearchTokenizer.java     # 问题分词与同义词扩展
 │   ├── RerankClient.java              # 重排客户端接口（失败由调用方回退）
 │   ├── RerankService.java             # 神经重排：RRF 后用 qwen3-rerank 再排，失败回退
 │   ├── DashScopeRerankClient.java     # DashScope 重排接口直调
@@ -121,10 +130,11 @@ src/main/java/com/example/rag/
 │   ├── DocumentBatchService.java      # 单条/批量审批与批量删除的公共执行层
 │   └── MetadataKeys.java              # 块元数据键集中定义
 ├── common/                            # 跨层共用
+│   ├── Codes.java                     # 公共业务码值字典（状态/角色/审计动作）
 │   ├── Visibility.java                # 可见性 / 部门代号：all 或小写代号，入口统一校验
 │   ├── TextUtils.java                 # 字符串清洗与多值归一（标签、关键词共用）
 │   ├── RequestValidation.java         # 接口入参边界校验
-│   └── exception/                     # 统一异常处理与错误体
+│   └── exception/                     # 统一异常处理与错误体（code 为 6 位数字，按 HTTP 状态扩展）
 │       ├── GlobalExceptionHandler.java
 │       └── ErrorResponse.java
 └── dto/                               # 接口出入参，按交易隔离平铺（含 4 个批量删除入参）

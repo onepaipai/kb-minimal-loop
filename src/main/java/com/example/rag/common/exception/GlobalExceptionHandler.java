@@ -19,7 +19,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> handleResponseStatus(ResponseStatusException ex, HttpServletRequest request) {
         HttpStatusCode status = ex.getStatusCode();
-        String message = ex.getReason() != null ? ex.getReason() : "请求失败";
+        String message = ex.getReason();
+        if (message == null) {
+            message = "请求失败";
+        }
         log.warn("请求失败 {} {}：{}", request.getMethod(), request.getRequestURI(), message);
         return ResponseEntity.status(status)
                 .body(ErrorResponse.of(status.value(), message, request.getRequestURI()));

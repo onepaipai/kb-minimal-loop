@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.RequestValidation;
 import com.example.rag.common.Visibility;
 import com.example.rag.dto.KnowledgeBatchDeleteRequest;
@@ -25,15 +26,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 知识条目接口：在线撰写正文直接入库，不必做成文件上传。
- * 上传权限与可见性规则、审批状态与文件上传完全一致；清单与详情的可见范围与文档清单一致。
- */
+/** 知识条目接口：在线撰写正文直接入库，不必做成文件上传。 上传权限与可见性规则、审批状态与文件上传完全一致；清单与详情的可见范围与文档清单一致。 */
 @RestController
 @RequestMapping("/api/knowledge")
 public class KnowledgeEntryController {
 
-    private static final Set<String> STATUSES = Set.of("pending", "approved", "rejected");
+    private static final Set<String> STATUSES = Set.of(Codes.DOC_PENDING, Codes.DOC_APPROVED, Codes.DOC_REJECTED);
 
     private final KnowledgeEntryService knowledgeEntryService;
 
@@ -53,7 +51,8 @@ public class KnowledgeEntryController {
         if (request.getContent() == null || request.getContent().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "正文不能为空");
         }
-        RequestValidation.validateEntry(request.getTitle(), request.getContent(), request.getCategory(), request.getTags());
+        RequestValidation.validateEntry(request.getTitle(), request.getContent(),
+                request.getCategory(), request.getTags());
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         return knowledgeEntryService.create(user, request.getTitle(), request.getContent(),
                 request.getCategory(), request.getTags(), request.getVisibility());
@@ -116,7 +115,7 @@ public class KnowledgeEntryController {
     @PostMapping("/batch-delete")
     public java.util.Map<String, Object> batchDelete(@RequestBody KnowledgeBatchDeleteRequest request) {
         UserPrincipal user = DepartmentScope.requireCurrentUser();
-        List<UUID> ids = requireIds(request);
+        List<UUID> ids = RequestValidation.requireIds(request.getIds());
         List<String> deleted = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         try {
@@ -130,10 +129,5 @@ public class KnowledgeEntryController {
             }
         }
         return java.util.Map.of("requested", ids.size(), "deleted", deleted, "failed", failed);
-    }
-
-    /** 批量入参校验：1-50 个不重复的 id。 */
-    private List<UUID> requireIds(KnowledgeBatchDeleteRequest request) {
-        return RequestValidation.requireIds(request == null ? null : request.getIds());
     }
 }

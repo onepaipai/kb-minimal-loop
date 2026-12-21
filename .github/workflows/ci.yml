@@ -16,8 +16,8 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      # 只跑单元测试（Visibility / DepartmentScope），不需要数据库与 API Key；
-      # 需要 Neon 与 Key 的接口验收见 docs/acceptance.md，本地按清单跑
+      # 项目不保留自动化测试类，verify 仅做编译与打包校验；
+      # 需要 Neon 与 Key 的接口验收见 docs/acceptance.md，本地按清单手工验证
       - run: mvn -B verify
       # 前端静态检查：无构建步骤，直接校验原生 JS 语法
       - name: 检查前端 JS 语法

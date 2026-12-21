@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.TextUtils;
 import com.example.rag.common.Visibility;
 import com.example.rag.security.DepartmentScope;
@@ -73,7 +74,7 @@ public class KnowledgeEntryPayloadHelper {
 
     /** 待审批的条目给管理员与对应部门管理员发提醒（与文件上传同一套通知）。 */
     void notifyIfPending(String source, String status) {
-        if ("pending".equals(status)) {
+        if (Codes.DOC_PENDING.equals(status)) {
             notificationService.notifyPendingApproval(source, documentManageService.getVisibility(source));
         }
     }

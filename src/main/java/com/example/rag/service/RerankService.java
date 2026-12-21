@@ -7,10 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-/**
- * 神经重排：RRF 融合后，用重排模型对候选块按“是否回答了这个问题”再排一遍（同义词、错别字、换说法都由模型语义打分，不靠字面命中）。
- * 模型不可用、超时、Key 没权限时原样返回 RRF 顺序，问答不受影响；返回的 score 是重排相关度（0-1），不再是 RRF 融合分。
- */
+/** 神经重排：RRF 融合后，用重排模型对候选块按“是否回答了这个问题”再排一遍（同义词、错别字、换说法都由模型语义打分，不靠字面命中）。 */
 @Service
 public class RerankService {
 

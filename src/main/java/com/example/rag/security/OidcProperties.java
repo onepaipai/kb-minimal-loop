@@ -3,11 +3,7 @@ package com.example.rag.security;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
-/**
- * OIDC 企业登录配置：默认关闭，未配 IdP 时整个 OIDC 链路不存在，应用照常启动。
- * 开启需配 4 个环境变量：OIDC_ENABLED=true、OIDC_CLIENT_ID、OIDC_CLIENT_SECRET、OIDC_ISSUER_URI。
- * 回调地址固定为 {baseUrl}/login/oauth2/code/kb，注册 IdP 应用时按这个填。
- */
+/** OIDC 企业登录配置：默认关闭，未配 IdP 时整个 OIDC 链路不存在，应用照常启动。 */
 @Component
 @ConfigurationProperties("app.oidc")
 public class OidcProperties {

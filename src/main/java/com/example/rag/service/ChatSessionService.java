@@ -12,10 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/**
- * 会话历史（UI 层）：问答与回答落库，跨设备同步；与 chat_memory（喂模型、24 小时清理）相互独立，长期保留。
- * 保存失败只打 WARN，不影响问答主流程（与审计日志同一策略）。
- */
+/** 会话历史（UI 层）：问答与回答落库，跨设备同步；与 chat_memory（喂模型、24 小时清理）相互独立，长期保留。 保存失败只打 WARN，不影响问答主流程（与审计日志同一策略）。 */
 @Service
 public class ChatSessionService {
 
@@ -49,20 +46,14 @@ public class ChatSessionService {
                               OffsetDateTime createdAt) {
     }
 
-    /**
-     * 落一轮问答：会话不存在则建（标题取首问），存在只刷更新时间；先插用户消息再插回答，refs 存 JSONB。
-     * sessionId 为空直接跳过（不建会话）。
-     */
+    /** 落一轮问答：会话不存在则建（标题取首问），存在只刷更新时间；先插用户消息再插回答，refs 存 JSONB。 sessionId 为空直接跳过（不建会话）。 */
     public void append(String username, String sessionId, String department, String question,
                        String answer, List<ReferenceHit> hits) {
         appendQuestion(username, sessionId, department, question);
         completeAnswer(username, sessionId, answer, hits);
     }
 
-    /**
-     * 提问即落库：会话不存在则建（标题取首问），先插用户消息；回答生成完再调 completeAnswer 补上助手消息。
-     * sessionId 为空直接跳过（不建会话）；保存失败只打 WARN，不影响问答主流程。
-     */
+    /** 提问即落库：会话不存在则建（标题取首问），先插用户消息；回答生成完再调 completeAnswer 补上助手消息。 sessionId 为空直接跳过（不建会话）；保存失败只打 WARN，不影响问答主流程。 */
     public void appendQuestion(String username, String sessionId, String department, String question) {
         if (sessionId == null || sessionId.isBlank()) {
             return;

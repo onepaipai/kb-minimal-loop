@@ -25,10 +25,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 标准答案（置顶 FAQ）管理接口：命中后问答直接返回，不走检索。
- * 管理员管全部，部门管理员只管本部门的（all 全员的归管理员）。
- */
+/** 标准答案（置顶 FAQ）管理接口：命中后问答直接返回，不走检索。 管理员管全部，部门管理员只管本部门的（all 全员的归管理员）。 */
 @RestController
 @RequestMapping("/api/faq")
 public class FaqController {
@@ -104,16 +101,14 @@ public class FaqController {
     @PreAuthorize("hasRole('ADMIN') or hasRole('DEPT_ADMIN')")
     public Map<String, Object> batchDelete(@RequestBody FaqBatchDeleteRequest request) {
         UserPrincipal caller = DepartmentScope.requireCurrentUser();
-        List<UUID> ids = RequestValidation.requireIds(request == null ? null : request.getIds());
-        FaqService.BatchDeleteResult result = faqService.batchDelete(ids, caller);
-        return java.util.Map.of("requested", ids.size(),
+        List<UUID> validatedIds = RequestValidation.requireIds(request.getIds());
+        FaqService.BatchDeleteResult result = faqService.batchDelete(validatedIds, caller);
+        return java.util.Map.of("requested", validatedIds.size(),
                 "deleted", result.deleted().stream().map(String::valueOf).toList(),
                 "failed", result.failed());
     }
 
-    /**
-     * 生效部门解析：管理员可指定任意合法代号（留空 all）；部门管理员强制本部门。
-     */
+    /** 生效部门解析：管理员可指定任意合法代号（留空 all）；部门管理员强制本部门。 */
     private String resolveManageDepartment(UserPrincipal caller, String requested) {
         if (caller.isDeptAdmin()) {
             return caller.department();
