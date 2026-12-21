@@ -30,7 +30,7 @@ curl -X POST http://localhost:8080/api/ask -H "Authorization: Bearer $TOKEN" -H 
 - [部署](docs/deployment.md)——Neon、环境变量、启动
 - [验收](docs/acceptance.md)——77 条验收清单
 
-`docs/samples/` 下为示例文档（请假 / 报销 / 考勤制度），可直接上传验证。前端企业级单页在 `src/main/resources/static/`（`index.html`、`styles.css` 基础布局 + `theme.css` 设计系统覆盖层；原生 JS 按视图拆成 `core.js` / `chat.js` / `views.js` / `documents.js` / `admin.js` / `content.js` / `features.js` / `ui-enhance.js` / `events.js` 九个文件，按此顺序加载，无构建步骤；样式为 Tabler v1.7.5 的 `tabler.min.css`，支持明暗主题，启动后打开 `http://localhost:8080/`）。侧栏导航按“工作台 / 知识管理 / 运营管理 / 系统管理 / 个人”分组；总览带页头主次操作、状态统计与最近入库文档；文档管理与回收站用统一工具栏（左侧筛选刷新、右侧批量操作）和状态 Badge 展示。
+`docs/samples/` 下为示例文档（请假 / 报销 / 考勤制度），可直接上传验证。前端企业级单页在 `src/main/resources/static/`（`index.html`、`styles.css` 基础布局 + `theme.css` 设计系统覆盖层；原生 JS 按视图拆成 `core.js` / `chat.js` / `views.js` / `documents.js` / `admin.js` / `content.js` / `features.js` / `ui-enhance.js` / `events.js` 九个文件，按此顺序加载，无构建步骤；样式为 Tabler v1.7.5 的 `tabler.min.css`，支持明暗主题，启动后打开 `http://localhost:8080/`）。侧栏导航按“工作台 / 知识管理 / 运营管理 / 系统管理 / 个人”分组；总览带页头主次操作、状态统计与最近入库文档；文档管理与回收站用统一工具栏（左侧筛选刷新、右侧批量操作）和状态 Badge 展示。手机端（≤767px）在保留侧栏抽屉的基础上增加底部 Tab 导航（总览 / 问答 / 文档 / 通知 / 我的），问答 Tab 居中凸起，适配全面屏安全区；PC 端布局不变。
 
 ## 代码结构
 

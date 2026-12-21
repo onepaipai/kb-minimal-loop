@@ -129,6 +129,38 @@ function renderSessionList() {
 
 /* ---------------- 消息气泡 ---------------- */
 
+const ICONS = {
+    up: '<path d="M7 10v11H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h4zm0 0l4-8a2 2 0 0 1 3 1.8V9h4.5a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 19 20H7"/>',
+    down: '<path d="M17 14V3h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-4zm0 0l-4 8a2 2 0 0 1-3-1.8V15H5.5a2 2 0 0 1-2-2.4l1.4-7A2 2 0 0 1 6 4h11z"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+    retry: '<path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 5v6h-6"/>',
+    star: '<path d="M12 2l3 6.5 7 .9-5 4.8 1.2 7-6.2-3.3L5.8 21 7 14.2 2 9.4l7-.9z"/>',
+    faq: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+    clip: '<path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/>'
+};
+
+function actionIcon(name, title) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'kb-icon');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '16');
+    svg.setAttribute('height', '16');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.7');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = ICONS[name];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'msg-action';
+    btn.title = title;
+    btn.setAttribute('aria-label', title);
+    btn.appendChild(svg);
+    return btn;
+}
+
 function scrollMessagesToBottom() {
     const container = $('messages');
     container.scrollTop = container.scrollHeight;
@@ -143,74 +175,138 @@ function messageElement(message) {
     if (message.messageId) {
         wrap.dataset.messageId = message.messageId;
     }
-    const meta = document.createElement('div');
-    meta.className = 'msg-meta';
-    meta.textContent = message.role === 'user' ? '我' : '回答';
+
     const bubble = document.createElement('div');
     bubble.className = 'msg-bubble';
     const text = document.createElement('div');
     text.className = 'msg-text';
     if (message.role === 'assistant') {
         text.setAttribute('aria-live', 'polite');
+        text.textContent = message.text;
+        const hits = message.hits || [];
+        renderInlineCitations(text, hits);
+    } else {
+        text.textContent = message.text;
     }
-    text.textContent = message.text;
     bubble.appendChild(text);
-    if (message.role === 'assistant' && message.hits && message.hits.length > 0) {
-        const hits = document.createElement('div');
-        hits.className = 'hits';
-        renderHitsInto(hits, message.hits);
-        bubble.appendChild(hits);
-    }
+
     if (message.role === 'assistant') {
-        const feedback = document.createElement('div');
-        feedback.className = 'feedback-row';
-        const up = document.createElement('button');
-        up.type = 'button';
-        up.className = 'btn btn-ghost-secondary btn-sm fb-btn';
-        up.textContent = '有用';
+        const hits = message.hits || [];
+        if (hits.length > 0) {
+            const refs = document.createElement('div');
+            refs.className = 'hits';
+            renderHitsInto(refs, hits);
+            bubble.appendChild(refs);
+        }
+        const actions = document.createElement('div');
+        actions.className = 'msg-actions';
+        const up = actionIcon('up', '有用');
+        up.classList.add('fb-btn');
         up.addEventListener('click', () => submitFeedback(wrap, up, true));
-        const down = document.createElement('button');
-        down.type = 'button';
-        down.className = 'btn btn-ghost-secondary btn-sm fb-btn';
-        down.textContent = '没用';
+        const down = actionIcon('down', '没用');
+        down.classList.add('fb-btn');
         down.addEventListener('click', () => submitFeedback(wrap, down, false));
-        feedback.append(up, down);
-        const copy = document.createElement('button');
-        copy.type = 'button';
-        copy.className = 'btn btn-ghost-secondary btn-sm';
-        copy.textContent = '复制';
+        const copy = actionIcon('copy', '复制');
         copy.addEventListener('click', () => copyAnswer(wrap));
-        feedback.appendChild(copy);
-        const retry = document.createElement('button');
-        retry.type = 'button';
-        retry.className = 'btn btn-ghost-secondary btn-sm';
-        retry.textContent = '再次提问';
+        const retry = actionIcon('retry', '再次提问');
         retry.addEventListener('click', () => regenerateAnswer(wrap));
-        feedback.appendChild(retry);
-        const star = document.createElement('button');
-        star.type = 'button';
-        star.className = 'btn btn-ghost-secondary btn-sm';
-        star.textContent = message.starred ? '★ 已收藏' : '☆ 收藏';
+        const star = actionIcon('star', message.starred ? '取消收藏' : '收藏');
+        star.classList.toggle('on', Boolean(message.starred));
         star.dataset.starred = String(Boolean(message.starred));
         star.addEventListener('click', () => toggleStar(wrap, star));
-        feedback.appendChild(star);
+        actions.append(up, down, copy, retry, star);
         if (currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'DEPT_ADMIN')) {
-            const toFaq = document.createElement('button');
-            toFaq.type = 'button';
-            toFaq.className = 'btn btn-ghost-secondary btn-sm';
-            toFaq.textContent = '转标准答案';
+            const toFaq = actionIcon('faq', '转标准答案');
             toFaq.addEventListener('click', () => prefillFaq(wrap.dataset.question || ''));
-            feedback.appendChild(toFaq);
+            actions.appendChild(toFaq);
         }
-        bubble.appendChild(feedback);
+        bubble.appendChild(actions);
+        wrap.append(avatarElement(), bubble);
+    } else {
+        wrap.appendChild(bubble);
     }
-    wrap.append(meta, bubble);
     return wrap;
+}
+
+function avatarElement() {
+    const avatar = document.createElement('div');
+    avatar.className = 'msg-avatar';
+    avatar.textContent = '✦';
+    return avatar;
+}
+
+/** 把答案里的 [n] 渲染成可点击角标，点击展开对应资料。流式过程中保持纯文本，只在完整答案调用。 */
+function renderInlineCitations(textEl, hits) {
+    const answer = textEl.textContent;
+    const pattern = /\[(\d+)\]/g;
+    if (!pattern.test(answer) || !hits || hits.length === 0) {
+        pattern.lastIndex = 0;
+        return;
+    }
+    pattern.lastIndex = 0;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    let match;
+    while ((match = pattern.exec(answer)) !== null) {
+        if (match.index > last) {
+            frag.appendChild(document.createTextNode(answer.slice(last, match.index)));
+        }
+        const n = Number(match[1]);
+        if (n >= 1 && n <= hits.length) {
+            const cite = document.createElement('button');
+            cite.type = 'button';
+            cite.className = 'cite-ref';
+            cite.textContent = String(n);
+            cite.dataset.index = String(n);
+            cite.title = hits[n - 1].source;
+            cite.addEventListener('click', () => openCitation(wrapOf(textEl), n));
+            frag.appendChild(cite);
+        } else {
+            frag.appendChild(document.createTextNode(match[0]));
+        }
+        last = match.index + match[0].length;
+    }
+    if (last < answer.length) {
+        frag.appendChild(document.createTextNode(answer.slice(last)));
+    }
+    textEl.textContent = '';
+    textEl.appendChild(frag);
+}
+
+function wrapOf(textEl) {
+    return textEl.closest('.msg');
+}
+
+function openCitation(wrap, n) {
+    if (!wrap) {
+        return;
+    }
+    const details = wrap.querySelector('.hits-toggle');
+    if (!details) {
+        return;
+    }
+    details.open = true;
+    const hit = wrap.querySelector('.hit[data-index="' + n + '"]');
+    if (hit) {
+        hit.open = true;
+        hit.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+}
+
+/** 读取答案纯文本（排除角标按钮数字），用于复制与反馈。 */
+function plainAnswerText(wrap) {
+    const textEl = wrap.querySelector('.msg-text');
+    if (!textEl) {
+        return '';
+    }
+    const clone = textEl.cloneNode(true);
+    clone.querySelectorAll('.cite-ref').forEach((el) => el.remove());
+    return clone.textContent;
 }
 
 /** 复制回答到剪贴板；浏览器不支持时降级为提示。 */
 async function copyAnswer(wrap) {
-    const text = wrap.querySelector('.msg-text').textContent;
+    const text = plainAnswerText(wrap);
     if (!text) {
         return;
     }
@@ -243,7 +339,8 @@ async function toggleStar(wrap, button) {
     try {
         await api('/api/messages/' + id + '/star?starred=' + next, { method: 'PUT' });
         button.dataset.starred = String(next);
-        button.textContent = next ? '★ 已收藏' : '☆ 收藏';
+        button.classList.toggle('on', next);
+        button.title = next ? '取消收藏' : '收藏';
         showSuccess(next ? '已收藏' : '已取消收藏');
     } catch (e) {
         showError(e.message);
@@ -256,13 +353,12 @@ async function submitFeedback(wrap, button, helpful) {
     if (!question) {
         return;
     }
-    const answer = wrap.querySelector('.msg-text').textContent;
+    const answer = plainAnswerText(wrap);
     try {
         await api('/api/feedback', { method: 'POST', body: { question, answer, helpful } });
-        wrap.querySelectorAll('.feedback-row .fb-btn').forEach((b) => { b.disabled = true; });
-        button.textContent = '已记录';
-        button.classList.add('btn-primary');
-        button.classList.remove('btn-outline-secondary');
+        wrap.querySelectorAll('.msg-actions .fb-btn').forEach((b) => { b.disabled = true; });
+        button.classList.add('picked');
+        showSuccess('已记录反馈');
     } catch (e) {
         showMessage(e.message);
     }
@@ -282,51 +378,68 @@ function renderMessages() {
     scrollMessagesToBottom();
 }
 
-/** 引用命中渲染：默认折叠，编号徽章 + 来源 chip + 高亮命中词 + 跳转原文按钮。 */
+/** 引用命中渲染：默认折叠成"N 条依据"，展开后每条资料可再展开正文。 */
 function renderHitsInto(container, hits) {
     container.textContent = '';
-    container.classList.add('hits');
     const references = hits || [];
     container.hidden = references.length === 0;
     if (references.length === 0) {
         return;
     }
-    const heading = document.createElement('div');
-    heading.className = 'hits-heading';
-    heading.textContent = '参考资料（' + references.length + '）';
-    const hint = document.createElement('span');
-    hint.className = 'hits-hint';
-    hint.textContent = '可查看原文核对';
-    heading.appendChild(hint);
-    container.appendChild(heading);
+    const toggle = document.createElement('details');
+    toggle.className = 'hits-toggle';
+    const summary = document.createElement('summary');
+    summary.className = 'hits-toggle-summary';
+    const clip = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    clip.setAttribute('class', 'kb-icon');
+    clip.setAttribute('viewBox', '0 0 24 24');
+    clip.setAttribute('width', '14');
+    clip.setAttribute('height', '14');
+    clip.setAttribute('fill', 'none');
+    clip.setAttribute('stroke', 'currentColor');
+    clip.setAttribute('stroke-width', '1.7');
+    clip.setAttribute('stroke-linecap', 'round');
+    clip.setAttribute('stroke-linejoin', 'round');
+    clip.innerHTML = ICONS.clip;
+    const label = document.createElement('span');
+    label.textContent = references.length + ' 条依据';
+    summary.append(clip, label);
+    toggle.appendChild(summary);
+
+    const list = document.createElement('div');
+    list.className = 'hits-list';
     references.forEach((hit) => {
         const block = document.createElement('details');
         block.className = 'hit';
-        const summary = document.createElement('summary');
-        summary.className = 'hit-meta';
+        block.dataset.index = String(hit.index);
+        const head = document.createElement('summary');
+        head.className = 'hit-meta';
         const badge = document.createElement('span');
         badge.className = 'hit-badge';
-        badge.textContent = '[' + hit.index + ']';
+        badge.textContent = String(hit.index);
         const source = document.createElement('span');
         source.className = 'hit-source';
         source.textContent = hit.source;
-        summary.append(badge, source);
+        head.append(badge, source);
         const jump = document.createElement('button');
         jump.type = 'button';
-        jump.className = 'btn btn-ghost-secondary btn-sm hit-jump';
-        jump.textContent = '查看原文';
+        jump.className = 'hit-jump';
+        jump.textContent = '原文';
         jump.addEventListener('click', (e) => {
             e.preventDefault();
+            e.stopPropagation();
             previewDocument(hit.source);
         });
-        summary.appendChild(jump);
-        block.appendChild(summary);
+        head.appendChild(jump);
+        block.appendChild(head);
         const text = document.createElement('div');
         text.className = 'hit-text';
         highlightTerms(text, hit.text, hit.matchedTerms);
         block.appendChild(text);
-        container.appendChild(block);
+        list.appendChild(block);
     });
+    toggle.appendChild(list);
+    container.appendChild(toggle);
 }
 
 /** 纯 DOM 高亮：把命中词包进 <mark>，不用 innerHTML，避免注入。 */

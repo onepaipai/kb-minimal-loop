@@ -24,11 +24,12 @@ function showView(name) {
     $('apikeysView').hidden = name !== 'apikeys';
     $('passwordView').hidden = name !== 'password';
     $('starredView').hidden = name !== 'starred';
-    document.querySelectorAll('.sidebar-link').forEach((link) => {
+    document.querySelectorAll('.sidebar-link, .tab-link').forEach((link) => {
         link.classList.toggle('active', link.dataset.view === name);
     });
     $('viewTitle').textContent = VIEW_TITLES[name] || '总览';
     $('appView').classList.remove('sidebar-open');
+    $('menuBtn').setAttribute('aria-expanded', 'false');
     if (name === 'dashboard') {
         loadDashboard();
     } else if (name === 'notifications') {

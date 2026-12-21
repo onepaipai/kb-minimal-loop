@@ -140,7 +140,7 @@ $('newSessionBtn').addEventListener('click', () => {
     showView('chat');
 });
 
-document.querySelectorAll('.sidebar-link').forEach((link) => {
+document.querySelectorAll('.sidebar-link, .tab-link').forEach((link) => {
     link.addEventListener('click', () => showView(link.dataset.view));
 });
 
