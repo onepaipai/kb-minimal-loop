@@ -525,8 +525,8 @@ curl http://localhost:8080/actuator/health
 所有接口错误统一返回：
 
 ```json
-{"timestamp":"2026-11-16T03:00:00Z","status":400,"message":"question 不能为空","path":"/api/ask"}
+{"timestamp":"2026-11-16T03:00:00Z","status":400,"code":"400001","message":"question 不能为空","path":"/api/ask"}
 ```
 
-- `status` 与 HTTP 状态码一致；`message` 为中文原因；`path` 为请求路径。
+- `status` 与 HTTP 状态码一致；`code` 为 6 位数字错误码，按 HTTP 状态码扩展（`status * 1000 + 1`，如 400→400001、401→401001、403→403001、404→404001、409→409001、429→429001、500→500001），同一状态码共用一个码，具体原因看 `message`；`message` 为中文原因；`path` 为请求路径。
 - 业务校验失败（如空文件、扫描版 PDF、语法错的 `.java`、入参越界）返回 400；未登录或 Token 过期返回 401；权限不够返回 403；请求过于频繁返回 429；未预期的内部错误返回 500，`message` 固定为“服务内部错误”，详情只记日志。
