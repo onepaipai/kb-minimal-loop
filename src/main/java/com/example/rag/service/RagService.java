@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.Visibility;
 import com.example.rag.dto.AskRequest;
 import com.example.rag.dto.AskResponse;
@@ -30,10 +31,7 @@ import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
 import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 import org.springframework.stereotype.Service;
 
-/**
- * 检索问答服务：问题向量化 → 检索最像的 5 块 → 拼引用上下文 → 聊天模型作答。
- * ask() 等整段返回，askStream() 逐 token 流式推送，两者共用 prepare() 的检索与拼装逻辑。
- */
+/** 检索问答服务：问题向量化 → 检索最像的 5 块 → 拼引用上下文 → 聊天模型作答。 ask() 等整段返回，askStream() 逐 token 流式推送，两者共用 prepare() 的检索与拼装逻辑。 */
 @Service
 public class RagService {
 
@@ -42,10 +40,7 @@ public class RagService {
     /** 检索无命中时的固定回答：不调模型，保证每次都一样，也不给模型编造的机会 */
     static final String NOT_FOUND_ANSWER = "资料里没找到";
 
-    /**
-     * 问答的作用域：由 Controller 在请求线程里从登录用户解析好再传进来（流式问答跑在独立线程，拿不到请求线程的 SecurityContext，必须显式传）。
-     * username 进会话键做隔离，department 是已按账号规则算好的生效部门。
-     */
+    /** 问答的作用域：由 Controller 在请求线程里从登录用户解析好再传进来（流式问答跑在独立线程，拿不到请求线程的 SecurityContext，必须显式传）。 */
     public record AskScope(String username, String department) {
     }
 
@@ -107,19 +102,12 @@ public class RagService {
         void onError(Throwable error);
     }
 
-    /**
-     * ask() 与 askStream() 共用的准备结果：拼好的消息列表、会话记忆（无 sessionId 时为 null）、引用。
-     * standardAnswer 非 null 表示命中了标准答案：messages 为 null，不检索不调模型，直接返回标准答案。
-     */
+    /** ask() 与 askStream() 共用的准备结果：拼好的消息列表、会话记忆（无 sessionId 时为 null）、引用。 */
     private record PreparedAsk(List<ChatMessage> messages, ChatMemory chatMemory,
                                List<ReferenceHit> hits, List<String> sources, String standardAnswer) {
     }
 
-    /**
-     * 检索并回答：把检索到的块拼成带编号的资料段连同问题一起发给模型。
-     * 命中标准答案时不检索不调模型，直接返回；无命中时不调模型，直接回“资料里没找到”；
-     * 有命中时先删超出引用范围的编号，再校验每个引用有没有文本依据。
-     */
+    /** 检索并回答：把检索到的块拼成带编号的资料段连同问题一起发给模型。 命中标准答案时不检索不调模型，直接返回；无命中时不调模型，直接回“资料里没找到”； 有命中时先删超出引用范围的编号，再校验每个引用有没有文本依据。 */
     public AskResponse ask(AskRequest request, AskScope scope) {
         ReentrantLock lock = sessionLock(request, scope);
         lock.lock();
@@ -156,13 +144,7 @@ public class RagService {
         return response;
     }
 
-    /**
-     * 流式检索问答：先发一次引用来源，再逐 token 发答案，最后发完成；出错走 onError。
-     * 多轮记忆只在完整答案拿到后存一次，绝不在每个 token 到达时存。
-     * 会话历史的用户提问在开头就落库（中途刷新也能看到），助手回答在完整答案拿到后补写；出错时保留已落库的提问。
-     * 命中标准答案或无命中时直接发整段回答，不调模型；流式 token 边收边过引用过滤器，
-     * 超范围的 [n] 发出去之前就删掉，存进记忆与会话历史的是同一份过滤后并校验过的文本。
-     */
+    /** 流式问答：与整段版共用检索与校验，答案逐 token 以 SSE 推送，出错走 onError。 */
     public void askStream(AskRequest request, AskScope scope, StreamListener listener) {
         askStream(request, scope, listener, new StreamCancellation());
     }
@@ -264,10 +246,7 @@ public class RagService {
         }
     }
 
-    /**
-     * 纯检索：FAQ 匹配或向量+关键词混合检索，只返回命中块，不调聊天模型。
-     * 与问答 prepare 共用 retrieveChunks，避免权限/检索规则漂移；向量化与重排是检索必需，仍会调用。
-     */
+    /** 纯检索：FAQ 匹配或向量+关键词混合检索，只返回命中块，不调聊天模型。 与问答 prepare 共用 retrieveChunks，避免权限/检索规则漂移；向量化与重排是检索必需，仍会调用。 */
     public List<ReferenceHit> searchHits(AskRequest request, AskScope scope) {
         Optional<FaqService.FaqEntry> standard = faqService.match(request.getQuestion(), scope.department());
         if (standard.isPresent()) {
@@ -287,10 +266,7 @@ public class RagService {
         return hit;
     }
 
-    /**
-     * 检索主干：问题向量化 → 权限 Filter → 向量+关键词混合检索（含 RRF 融合与神经重排）。
-     * searchHits 与 prepare 共用，改权限或检索规则只改这一处。
-     */
+    /** 检索主干：问题向量化 → 权限 Filter → 向量+关键词混合检索（含 RRF 融合与神经重排）。 searchHits 与 prepare 共用，改权限或检索规则只改这一处。 */
     private List<HybridSearchService.RetrievedChunk> retrieveChunks(AskRequest request, AskScope scope) {
         Embedding queryEmbedding = queryEmbeddingCache.embed(request.getQuestion());
         int maxResults = RagPromptBuilder.MAX_RESULTS;
@@ -306,7 +282,7 @@ public class RagService {
         Filter filter = department == null
                 ? MetadataFilterBuilder.metadataKey(MetadataKeys.VISIBILITY).isEqualTo(Visibility.ALL)
                 : MetadataFilterBuilder.metadataKey(MetadataKeys.VISIBILITY).isIn(Visibility.ALL, department);
-        filter = filter.and(MetadataFilterBuilder.metadataKey(MetadataKeys.STATUS).isEqualTo("approved"));
+        filter = filter.and(MetadataFilterBuilder.metadataKey(MetadataKeys.STATUS).isEqualTo(Codes.DOC_APPROVED));
         if (request.getSources() != null && !request.getSources().isEmpty()) {
             filter = filter.and(MetadataFilterBuilder.metadataKey(MetadataKeys.SOURCE)
                     .isIn(request.getSources().toArray(new String[0])));
@@ -315,10 +291,7 @@ public class RagService {
                 request.getSources(), maxResults, minScore);
     }
 
-    /**
-     * 共用准备：先匹配标准答案（命中即短路，不检索不调模型）；未命中再走
-     * 问题向量化 → 检索 → 拼带编号的资料段与问题 → 取会话历史，拼成发给模型的消息列表。
-     */
+    /** 共用准备：先匹配标准答案（命中即短路，不检索不调模型）；未命中再走 问题向量化 → 检索 → 拼带编号的资料段与问题 → 取会话历史，拼成发给模型的消息列表。 */
     private PreparedAsk prepare(AskRequest request, AskScope scope) {
         Optional<FaqService.FaqEntry> standard = faqService.match(request.getQuestion(), scope.department());
         if (standard.isPresent()) {
@@ -338,11 +311,7 @@ public class RagService {
         return new PreparedAsk(messages, chatMemory, promptParts.hits(), promptParts.sources(), null);
     }
 
-    /**
-     * 会话记忆：sessionId 传入时按 用户名|sessionId|部门 组键取历史。
-     * 会话键带用户名 + 部门：不同用户、不同部门各用各的历史；历史存在 chat_memory 表里，重启不丢，
-     * 24 小时未更新由定时任务清理。标准答案路径与检索路径共用。
-     */
+    /** 会话记忆：sessionId 传入时按 用户名|sessionId|部门 组键取历史。 */
     private ChatMemory buildChatMemory(AskRequest request, AskScope scope) {
         if (request.getSessionId() == null || request.getSessionId().isBlank()) {
             return null;

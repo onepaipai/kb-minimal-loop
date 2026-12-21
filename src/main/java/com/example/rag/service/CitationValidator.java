@@ -7,11 +7,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * 引用校验（纯函数）：sanitizeCitations 只管编号超范围，这里再管编号有没有文本依据。
- * 引用它的那句话与第 n 块文本共享至少一个有效词（长度≥2，纯标点不算），否则删掉该编号；
- * 只删编号不删正文；答案本来就没有引用时原样返回，不编造、不追加。
- */
+/** 引用校验（纯函数）：sanitizeCitations 只管编号超范围，这里再管编号有没有文本依据。 */
 public final class CitationValidator {
 
     private static final Pattern CITATION = Pattern.compile("\\[(\\d+)\\]");
@@ -30,9 +26,14 @@ public final class CitationValidator {
         StringBuffer result = new StringBuffer();
         while (matcher.find()) {
             String digits = matcher.group(1);
-            int n = digits.length() > 9 ? -1 : Integer.parseInt(digits);
-            String replacement = keepCitation(answer, matcher.start(), matcher.end(), n, chunkTexts)
-                    ? matcher.group(0) : "";
+            int n = -1;
+            if (digits.length() <= 9) {
+                n = Integer.parseInt(digits);
+            }
+            String replacement = "";
+            if (keepCitation(answer, matcher.start(), matcher.end(), n, chunkTexts)) {
+                replacement = matcher.group(0);
+            }
             matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(result);
@@ -69,10 +70,7 @@ public final class CitationValidator {
         return c == '。' || c == '！' || c == '？' || c == '!' || c == '?' || c == '；' || c == ';' || c == '\n';
     }
 
-    /**
-     * 有效词抽取：按非字母数字切；中文连续汉字按二字滑动取词，英文词至少 2 字母；
-     * 纯标点切完自然没有。切法与 HybridSearchService 的分词同源（中文二字、英文下限 2 字母是这里的核对口径）。
-     */
+    /** 有效词抽取：按非字母数字切；中文连续汉字按二字滑动取词，英文词至少 2 字母； 纯标点切完自然没有。切法与 HybridSearchService 的分词同源（中文二字、英文下限 2 字母是这里的核对口径）。 */
     static Set<String> words(String text) {
         Set<String> words = new HashSet<>();
         if (text == null) {

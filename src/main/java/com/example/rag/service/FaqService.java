@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.TextUtils;
 import com.example.rag.security.UserPrincipal;
 
@@ -17,10 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 标准答案（置顶 FAQ）：管理员维护的权威答案，问答时优先于检索直接返回。
- * 匹配规则：问题原文一致（忽略大小写），或问题里包含任一关键词（逗号分隔，忽略大小写）。
- */
+/** 标准答案（置顶 FAQ）：管理员维护的权威答案，问答时优先于检索直接返回。 匹配规则：问题原文一致（忽略大小写），或问题里包含任一关键词（逗号分隔，忽略大小写）。 */
 @Service
 public class FaqService {
 
@@ -46,7 +44,7 @@ public class FaqService {
         jdbcTemplate.update("INSERT INTO standard_answer(id, question, answer, keywords, department, username) "
                 + "VALUES (?, ?, ?, ?, ?, ?)", id, question.trim(), answer.trim(),
                 TextUtils.normalizeList(keywords), department, username);
-        auditService.record(username, "CREATE_FAQ", question.trim(), "department=" + department);
+        auditService.record(username, Codes.AUDIT_CREATE_FAQ, question.trim(), "department=" + department);
         return get(id);
     }
 
@@ -71,20 +69,18 @@ public class FaqService {
             jdbcTemplate.update("UPDATE standard_answer SET enabled = ?, updated_at = now() WHERE id = ?",
                     enabled, id);
         }
-        auditService.record(username, "UPDATE_FAQ", existing.question(), null);
+        auditService.record(username, Codes.AUDIT_UPDATE_FAQ, existing.question(), null);
         return get(id);
     }
 
     /** 删除并记审计：返回是否删到（不存在返回 false）。 */
     public boolean delete(UUID id, UserPrincipal caller) {
         boolean deleted = jdbcTemplate.update("DELETE FROM standard_answer WHERE id = ?", id) > 0;
-        auditService.record(caller.username(), "DELETE_FAQ", String.valueOf(id), null);
+        auditService.record(caller.username(), Codes.AUDIT_DELETE_FAQ, String.valueOf(id), null);
         return deleted;
     }
 
-    /**
-     * 批量删标准答案：先统一校验全部行级权限，任一越权整体拒绝；再逐条删并返回成功与失败清单（非原子）。
-     */
+    /** 批量删标准答案：先统一校验全部行级权限，任一越权整体拒绝；再逐条删并返回成功与失败清单（非原子）。 */
     public BatchDeleteResult batchDelete(List<UUID> ids, UserPrincipal caller) {
         for (UUID id : ids) {
             requireCanManage(caller, get(id).department());
@@ -130,10 +126,7 @@ public class FaqService {
         return jdbcTemplate.query(sql.toString(), (rs, rowNum) -> mapRow(rs), params.toArray());
     }
 
-    /**
-     * 问答匹配：按更新时间从新到旧找第一条命中的（原文一致或包含任一关键词）。
-     * department 为问答的生效部门：null 只匹配全员的，传了匹配全员加该部门的。
-     */
+    /** 问答匹配：按更新时间从新到旧找第一条命中的（原文一致或包含任一关键词）。 department 为问答的生效部门：null 只匹配全员的，传了匹配全员加该部门的。 */
     public Optional<FaqEntry> match(String question, String department) {
         if (question == null || question.isBlank()) {
             return Optional.empty();
@@ -164,7 +157,10 @@ public class FaqService {
                 keywordMatch = candidate;
             }
         }
-        return keywordMatch == null ? Optional.empty() : Optional.of(keywordMatch);
+        if (keywordMatch == null) {
+            return Optional.empty();
+        }
+        return Optional.of(keywordMatch);
     }
 
     /** 返回命中的最长关键词长度，避免短而宽泛的关键词覆盖更具体的标准答案。 */

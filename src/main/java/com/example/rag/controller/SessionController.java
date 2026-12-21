@@ -37,13 +37,15 @@ public class SessionController {
     /** 某个会话的消息回放：时间正序，只查自己的；别人的会话查不到（返回空列表）。 */
     @GetMapping("/{sessionId}/messages")
     public List<ChatSessionService.MessageItem> messages(@PathVariable String sessionId) {
-        return chatSessionService.messages(DepartmentScope.requireCurrentUser().username(), requireSessionId(sessionId));
+        return chatSessionService.messages(DepartmentScope.requireCurrentUser().username(),
+                requireSessionId(sessionId));
     }
 
     /** 删除会话与它的全部消息。 */
     @DeleteMapping("/{sessionId}")
     public java.util.Map<String, Object> delete(@PathVariable String sessionId) {
-        boolean deleted = chatSessionService.delete(DepartmentScope.requireCurrentUser().username(), requireSessionId(sessionId));
+        boolean deleted = chatSessionService.delete(DepartmentScope.requireCurrentUser().username(),
+                requireSessionId(sessionId));
         return java.util.Map.of("deleted", deleted);
     }
 

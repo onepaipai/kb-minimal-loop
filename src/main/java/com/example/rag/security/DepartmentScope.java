@@ -1,5 +1,6 @@
 package com.example.rag.security;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.Visibility;
 import com.example.rag.service.RagService;
 import org.springframework.http.HttpStatus;
@@ -7,10 +8,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 权限的集中判断：问答/清单的生效部门、入库与删除的可见性校验、审批与上传的角色判断、当前登录用户。
- * 角色：ADMIN 全局、DEPT_ADMIN 管本部门、EDITOR 可上传待审批、USER 只能问答。
- */
+/** 权限的集中判断：问答/清单的生效部门、入库与删除的可见性校验、审批与上传的角色判断、当前登录用户。 角色：ADMIN 全局、DEPT_ADMIN 管本部门、EDITOR 可上传待审批、USER 只能问答。 */
 public final class DepartmentScope {
 
     private DepartmentScope() {
@@ -34,9 +32,7 @@ public final class DepartmentScope {
         return user;
     }
 
-    /**
-     * 问答/清单的生效部门：有归属部门的用户只能查本部门（传别的部门报 403），管理员用请求里带的部门。
-     */
+    /** 问答/清单的生效部门：有归属部门的用户只能查本部门（传别的部门报 403），管理员用请求里带的部门。 */
     public static String effectiveDepartment(UserPrincipal user, String requested) {
         if (user != null && user.department() != null) {
             if (requested != null && !requested.equals(user.department())) {
@@ -47,13 +43,7 @@ public final class DepartmentScope {
         return requested;
     }
 
-    /**
-     * 管理查询（文档清单、回收站、知识条目清单）的生效部门。
-     * 与 effectiveDepartment 分开的原因：这里的 null 有两种含义，必须按角色区分——
-     * 管理员不指定部门时返回 null，表示不限范围、看全部文档；
-     * 无部门的普通用户固定为全员可见，不能借部门参数越权查别人的文档。
-     * 返回 null 表示不限；返回 Visibility.ALL 表示只看全员可见；返回部门代号表示全员可见加该部门。
-     */
+    /** 管理查询（文档清单、回收站、知识条目清单）的生效部门。 */
     public static String managementDepartment(UserPrincipal user, String requested) {
         if (user == null) {
             return Visibility.ALL;
@@ -110,26 +100,27 @@ public final class DepartmentScope {
         requireCanDeleteDocument(user, documentVisibility);
     }
 
-    /**
-     * 入库后的初始审批状态：管理员直接发布；部门管理员传本部门的文档直接发布，
-     * 其余一律待审批（全员可见的文档须管理员批，编辑上传的须管理员或部门管理员批）。
-     */
+    /** 入库后的初始审批状态：管理员直接发布；部门管理员传本部门的文档直接发布， 其余一律待审批（全员可见的文档须管理员批，编辑上传的须管理员或部门管理员批）。 */
     public static String initialDocStatus(UserPrincipal user, String visibility) {
         if (user == null) {
-            return "pending";
+            return Codes.DOC_PENDING;
         }
         if (user.isAdmin()) {
-            return "approved";
+            return Codes.DOC_APPROVED;
         }
         if (user.isDeptAdmin() && user.department() != null && user.department().equals(visibility)) {
-            return "approved";
+            return Codes.DOC_APPROVED;
         }
-        return "pending";
+        return Codes.DOC_PENDING;
     }
 
     /** 问答的作用域：用户名进会话键，部门按上面的规则算好。 */
     public static RagService.AskScope askScope(UserPrincipal user, String requested) {
         String department = effectiveDepartment(user, requested);
-        return new RagService.AskScope(user == null ? "anonymous" : user.username(), department);
+        String username = "anonymous";
+        if (user != null) {
+            username = user.username();
+        }
+        return new RagService.AskScope(username, department);
     }
 }

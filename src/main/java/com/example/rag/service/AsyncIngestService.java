@@ -18,7 +18,8 @@ public class AsyncIngestService {
 
     public IngestJobStore.IngestJob submit(byte[] bytes, String fileName, boolean isJava,
                                            String visibility, String status, String username) {
-        IngestJobStore.IngestJob job = jobStore.createWithPayload(fileName, username, visibility, isJava, status, bytes);
+        IngestJobStore.IngestJob job = jobStore.createWithPayload(
+                fileName, username, visibility, isJava, status, bytes);
         try {
             jobRunner.run(job.id());
         } catch (RuntimeException error) {

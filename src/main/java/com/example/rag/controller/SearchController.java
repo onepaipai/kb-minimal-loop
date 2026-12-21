@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.RequestValidation;
 import com.example.rag.common.Visibility;
 import com.example.rag.dto.AskRequest;
@@ -20,10 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 独立检索接口：只返回命中块（含原文与分数），不调聊天大模型生成答案。
- * 与问答共用 RagService 的检索主干，向量化与重排仍走模型（检索必需）。
- */
+/** 独立检索接口：只返回命中块（含原文与分数），不调聊天大模型生成答案。 与问答共用 RagService 的检索主干，向量化与重排仍走模型（检索必需）。 */
 @RestController
 @RequestMapping("/api")
 public class SearchController {
@@ -41,7 +39,7 @@ public class SearchController {
     public List<ReferenceHit> search(@RequestBody AskRequest request) {
         List<ReferenceHit> hits = doSearch(request);
         RagService.AskScope scope = DepartmentScope.askScope(DepartmentScope.currentUser(), request.getDepartment());
-        auditService.record(scope.username(), "SEARCH", request.getQuestion(), "hits=" + hits.size());
+        auditService.record(scope.username(), Codes.AUDIT_SEARCH, request.getQuestion(), "hits=" + hits.size());
         return hits;
     }
 
@@ -51,11 +49,14 @@ public class SearchController {
         List<ReferenceHit> hits = doSearch(request);
         Map<String, List<ReferenceHit>> grouped = new LinkedHashMap<>();
         for (ReferenceHit hit : hits) {
-            grouped.computeIfAbsent(hit.getSource() == null ? "未知来源" : hit.getSource(),
-                    key -> new ArrayList<>()).add(hit);
+            String source = hit.getSource();
+            if (source == null) {
+                source = "未知来源";
+            }
+            grouped.computeIfAbsent(source, key -> new ArrayList<>()).add(hit);
         }
         RagService.AskScope scope = DepartmentScope.askScope(DepartmentScope.currentUser(), request.getDepartment());
-        auditService.record(scope.username(), "SEARCH_GROUPED", request.getQuestion(), "hits=" + hits.size());
+        auditService.record(scope.username(), Codes.AUDIT_SEARCH_GROUPED, request.getQuestion(), "hits=" + hits.size());
         return grouped;
     }
 

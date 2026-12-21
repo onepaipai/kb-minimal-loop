@@ -23,10 +23,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-/**
- * 安全配置：无状态 JWT 鉴权。
- * 只放行登录接口，其余 /api/** 都要带有效 Token；401/403 也走统一错误体。
- */
+/** 安全配置：无状态 JWT 鉴权。 只放行登录接口，其余 /api/** 都要带有效 Token；401/403 也走统一错误体。 */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -41,7 +38,8 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtFilter,
                                                    ApiKeyAuthFilter apiKeyFilter, RateLimitFilter rateLimitFilter,
                                                    OidcProperties oidcProperties,
-                                                   ObjectProvider<OidcLoginSuccessHandler> oidcSuccessHandler) throws Exception {
+                                                   ObjectProvider<OidcLoginSuccessHandler> oidcSuccessHandler)
+            throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

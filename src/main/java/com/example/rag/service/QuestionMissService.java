@@ -12,10 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/**
- * 知识盲区：问答没答上（检索无命中或模型明确答“资料里没找到”）时落一条记录，
- * 盲区看板按问题原文聚合出“问得多又答不上”的知识缺口。记录失败只打 WARN，不影响问答主流程。
- */
+/** 知识盲区：问答没答上（检索无命中或模型明确答“资料里没找到”）时落一条记录， 盲区看板按问题原文聚合出“问得多又答不上”的知识缺口。记录失败只打 WARN，不影响问答主流程。 */
 @Service
 public class QuestionMissService {
 
@@ -42,10 +39,7 @@ public class QuestionMissService {
         }
     }
 
-    /**
-     * 盲区聚合：按问题原文分组，次数多在前；keyword 不为空时只看包含它的（忽略大小写）。
-     * department 为 null 看全部，传了只看该部门的（部门管理员视角）。
-     */
+    /** 盲区聚合：按问题原文分组，次数多在前；keyword 不为空时只看包含它的（忽略大小写）。 department 为 null 看全部，传了只看该部门的（部门管理员视角）。 */
     public List<MissStat> stats(String department, String keyword, int limit) {
         StringBuilder where = new StringBuilder("1=1");
         List<Object> params = new ArrayList<>();

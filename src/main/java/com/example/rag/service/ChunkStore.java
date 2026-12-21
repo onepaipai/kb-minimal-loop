@@ -9,11 +9,7 @@ import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/**
- * 向量块的存储与元数据投影：块的增删走 EmbeddingStore，检索要用的 status / visibility 等字段
- * 以 JSONB 投影形式写在块上。投影只是检索过滤用的拷贝，版本与审批状态的事实来源是
- * document_version 表，两边由文档版本服务在同一事务里同步。
- */
+/** 向量块的存储与元数据投影：块的增删走 EmbeddingStore，检索要用的 status / visibility 等字段 以 JSONB 投影形式写在块上。 */
 @Repository
 public class ChunkStore {
 

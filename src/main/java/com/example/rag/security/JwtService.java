@@ -10,10 +10,7 @@ import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/**
- * JWT 签发与校验：HS256，Token 有效期 8 小时。
- * 密钥走环境变量 JWT_SECRET（至少 32 个字符）；未配置时拒绝启动，避免重启后产生不可控的 Token 失效。
- */
+/** JWT 签发与校验：HS256，Token 有效期 8 小时。 密钥走环境变量 JWT_SECRET（至少 32 个字符）；未配置时拒绝启动，避免重启后产生不可控的 Token 失效。 */
 @Service
 public class JwtService {
 

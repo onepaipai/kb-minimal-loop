@@ -14,10 +14,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
 
-/**
- * OIDC 登录成功后：按 IdP 的 subject 找人，找不到就新建一个 USER 账号（密码随机、无法用密码登录），
- * 然后发一个 5 分钟一次性换码跳回首页，前端凭码换 Token。Token 本身不进跳转地址。
- */
+/** OIDC 登录成功后：按 IdP 的 subject 找人，找不到就新建一个 USER 账号（密码随机、无法用密码登录）， 然后发一个 5 分钟一次性换码跳回首页，前端凭码换 Token。Token 本身不进跳转地址。 */
 @Component
 public class OidcLoginSuccessHandler implements AuthenticationSuccessHandler {
 
@@ -53,7 +50,10 @@ public class OidcLoginSuccessHandler implements AuthenticationSuccessHandler {
 
     /** 邮箱本地部分做用户名（只留字母数字下划线中划线）；没有邮箱就用 subject 哈希拼一个。 */
     static String deriveUsername(String email, String subject) {
-        String base = email != null && email.contains("@") ? email.substring(0, email.indexOf('@')) : null;
+        String base = null;
+        if (email != null && email.contains("@")) {
+            base = email.substring(0, email.indexOf('@'));
+        }
         if (base == null || base.isBlank()) {
             base = "oidc-" + OidcCodeService.sha256Hex(subject).substring(0, 12);
         }

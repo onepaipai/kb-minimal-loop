@@ -10,10 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/**
- * 原始文件字节存储：上传时写入，供下载原格式；与文档版本同生命周期。
- * 可用 app.blob.enabled 关闭、app.blob.max-size-mb 限制单文件体积，超限或关闭时跳过保存（不阻断入库）。
- */
+/** 原始文件字节存储：上传时写入，供下载原格式；与文档版本同生命周期。 可用 app.blob.enabled 关闭、app.blob.max-size-mb 限制单文件体积，超限或关闭时跳过保存（不阻断入库）。 */
 @Service
 public class DocumentBlobService {
 
@@ -66,7 +63,10 @@ public class DocumentBlobService {
                 "SELECT filename, content_type, bytes FROM document_blob WHERE source = ? AND version = ?",
                 (ResultSet rs, int rowNum) -> new Blob(rs.getString("filename"),
                         rs.getString("content_type"), rs.getBytes("bytes")), source, version);
-        return rows.isEmpty() ? null : rows.get(0);
+        if (rows.isEmpty()) {
+            return null;
+        }
+        return rows.get(0);
     }
 
     /** 某篇文档是否有原件（清单展示下载按钮用）。 */

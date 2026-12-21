@@ -10,10 +10,7 @@ import com.example.rag.dto.DocumentTrashSummary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/**
- * 文档主表与版本事实表的数据访问层：document / document_version 的全部读写集中在这里。
- * 块元数据只作为检索过滤的投影，版本号与审批状态一律以这两张表为准，不再从块上回读。
- */
+/** 文档主表与版本事实表的数据访问层：document / document_version 的全部读写集中在这里。 块元数据只作为检索过滤的投影，版本号与审批状态一律以这两张表为准，不再从块上回读。 */
 @Repository
 public class DocumentVersionRepository {
 
@@ -342,11 +339,7 @@ public class DocumentVersionRepository {
         return rows.get(0);
     }
 
-    /**
-     * 文档清单的公共查询：可见范围 + 审批状态筛选 + 每个 source 取一版。
-     * department 为 null 表示不限范围（管理员未指定部门），不加可见性条件；
-     * 否则看全员可见加该部门。
-     */
+    /** 文档清单的公共查询：可见范围 + 审批状态筛选 + 每个 source 取一版。 department 为 null 表示不限范围（管理员未指定部门），不加可见性条件； 否则看全员可见加该部门。 */
     private Selection documentSelection(String department, String status, boolean includePending) {
         StringBuilder sql = new StringBuilder("SELECT DISTINCT ON (dv.source) dv.source, dv.visibility, "
                 + "dv.status, dv.version, dv.chunk_count, "

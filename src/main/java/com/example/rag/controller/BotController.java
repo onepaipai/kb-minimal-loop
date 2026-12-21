@@ -2,6 +2,7 @@ package com.example.rag.controller;
 
 import java.util.Locale;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.RequestValidation;
 import com.example.rag.dto.AskRequest;
 import com.example.rag.dto.AskResponse;
@@ -19,12 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 机器人问答接口：给企业微信/钉钉等 IM 机器人或外部系统对接，请求头 X-API-Key（ask 范围即可）。
- * 入参兼容两种：通用 {"question":"…"}，或钉钉/企微文本消息 {"msgtype":"text","text":{"content":"…"}}；
- * platform 传 dingtalk/wecom 时按 IM 回复格式 {"msgtype":"text","text":{"content":答案}} 返回。
- * IM 平台侧的回调地址、加解密与验签在企业 IM 管理后台配置后转发到本接口（企业侧配置，代码不含）。
- */
+/** 机器人问答接口：给企业微信/钉钉等 IM 机器人或外部系统对接，请求头 X-API-Key（ask 范围即可）。 */
 @RestController
 @RequestMapping("/api/bot")
 public class BotController {
@@ -55,7 +51,7 @@ public class BotController {
         }
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         RagService.AskScope scope = DepartmentScope.askScope(user, null);
-        auditService.record(user.username(), "BOT_ASK", request.getPlatform(), question);
+        auditService.record(user.username(), Codes.AUDIT_BOT_ASK, request.getPlatform(), question);
         AskRequest askRequest = new AskRequest();
         askRequest.setQuestion(question);
         RequestValidation.validateAsk(askRequest);

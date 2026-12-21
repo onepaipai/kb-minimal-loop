@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.rag.common.Codes;
 import com.example.rag.dto.IngestResponse;
 import com.github.javaparser.ParseProblemException;
 import com.github.javaparser.Range;
@@ -27,10 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Java 单文件代码知识库入库：JavaParser 只找边界，按 Range 行号切原文，
- * 一个方法一块，类头单独一块，不复用绑死递归切块的 EmbeddingStoreIngestor。
- */
+/** Java 单文件代码知识库入库：JavaParser 只找边界，按 Range 行号切原文， 一个方法一块，类头单独一块，不复用绑死递归切块的 EmbeddingStoreIngestor。 */
 @Service
 public class CodeIngestService {
 
@@ -58,7 +56,8 @@ public class CodeIngestService {
     }
 
     /** 同 ingestJava，但入参是已读进内存的字节数组，供异步入库在后台线程调用。 */
-    public IngestResponse ingestJavaBytes(byte[] bytes, String fileName, String visibility, String status) throws IOException {
+    public IngestResponse ingestJavaBytes(byte[] bytes, String fileName, String visibility, String status)
+            throws IOException {
         String source = new String(bytes, StandardCharsets.UTF_8);
         if (source.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "文件内容为空");
@@ -93,8 +92,9 @@ public class CodeIngestService {
         int version = documentManageService.reserveVersion(fileName, batch, fileHash, visibility, status, null);
         try {
             // 新块先以 pending 入库（问答查不到），发布那一步再改状态并 supersede 旧版。
-            List<TextSegment> segments = buildSegments(fileName, fullClassName, packageName, source, cu, visibility, batch,
-                    "pending", version);
+            List<TextSegment> segments = buildSegments(
+                    fileName, fullClassName, packageName, source, cu, visibility, batch,
+                    Codes.DOC_PENDING, version);
             if (segments.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "文件解析后没有可入库的代码块");
             }
@@ -148,7 +148,13 @@ public class CodeIngestService {
             MethodDeclaration method = methods.get(i);
             // 嵌套类的方法归属最近一层类，不再都标成外层类
             String methodClass = method.findAncestor(TypeDeclaration.class)
-                    .map(type -> packageName.isEmpty() ? type.getNameAsString() : packageName + "." + type.getNameAsString())
+                    .map(type -> {
+                        String simpleName = type.getNameAsString();
+                        if (packageName.isEmpty()) {
+                            return simpleName;
+                        }
+                        return packageName + "." + simpleName;
+                    })
                     .orElse(fullClassName);
             for (String part : splitMethodText(lines, beginLines.get(i), endLines.get(i))) {
                 segments.add(newSegment(fileName, methodClass, packageName, part,

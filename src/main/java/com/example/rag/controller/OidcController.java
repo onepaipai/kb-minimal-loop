@@ -1,5 +1,6 @@
 package com.example.rag.controller;
 
+import com.example.rag.common.Codes;
 import com.example.rag.dto.LoginResponse;
 import com.example.rag.dto.OidcCodeRequest;
 import com.example.rag.dto.OidcStatusResponse;
@@ -54,7 +55,7 @@ public class OidcController {
         UserService.UserRow user = userService.findByUsername(username)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "用户不存在"));
         UserPrincipal principal = new UserPrincipal(user.username(), user.role(), user.department());
-        auditService.record(username, "OIDC_LOGIN", username, "role=" + user.role());
+        auditService.record(username, Codes.AUDIT_OIDC_LOGIN, username, "role=" + user.role());
         return new LoginResponse(jwtService.createToken(principal), principal.username(), principal.role(),
                 principal.department(), jwtService.validitySeconds(), refreshTokenService.issue(username));
     }

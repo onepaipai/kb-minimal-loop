@@ -2,6 +2,7 @@ package com.example.rag.controller;
 
 import java.util.Map;
 
+import com.example.rag.common.Codes;
 import com.example.rag.dto.ChangePasswordRequest;
 import com.example.rag.dto.LoginRequest;
 import com.example.rag.dto.LoginResponse;
@@ -24,11 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 登录接口：登录拿 Token、改自己的密码、TOTP 双因素的开通与关闭。
- * 登录流程：账号不存在与密码错误返回同一条 401（不透露是哪一个错了）；连续 5 次错锁定 15 分钟；
- * 开了双因素的账号必须再传 6 位动态验证码。登录接口本身放行，其余接口都要带 Token。
- */
+/** 登录接口：登录拿 Token、改自己的密码、TOTP 双因素的开通与关闭。 */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -64,23 +61,23 @@ public class AuthController {
             if (user != null) {
                 userService.recordFailedLogin(username);
             }
-            auditService.record(username, "LOGIN_FAILED", null, "用户名或密码错误");
+            auditService.record(username, Codes.AUDIT_LOGIN_FAILED, null, "用户名或密码错误");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "用户名或密码错误");
         }
         if (userService.isLocked(user)) {
-            auditService.record(username, "LOGIN_FAILED", null, "账号已锁定");
+            auditService.record(username, Codes.AUDIT_LOGIN_FAILED, null, "账号已锁定");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "账号已锁定，请 15 分钟后再试");
         }
         if (user.totpEnabled()) {
             if (request.getTotpCode() == null
                     || !totpService.verify(user.totpSecret(), request.getTotpCode())) {
                 userService.recordFailedLogin(username);
-                auditService.record(username, "LOGIN_FAILED", null, "动态验证码错误或未提供");
+                auditService.record(username, Codes.AUDIT_LOGIN_FAILED, null, "动态验证码错误或未提供");
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "动态验证码错误或未提供");
             }
         }
         userService.resetFailedLogin(username);
-        auditService.record(username, "LOGIN", null, null);
+        auditService.record(username, Codes.AUDIT_LOGIN, null, null);
         UserPrincipal principal = new UserPrincipal(user.username(), user.role(), user.department());
         return new LoginResponse(jwtService.createToken(principal), principal.username(),
                 principal.role(), principal.department(), jwtService.validitySeconds(),
@@ -97,7 +94,7 @@ public class AuthController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh Token 无效或已过期"));
         UserService.UserRow user = userService.findByUsername(result.username())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "用户不存在"));
-        auditService.record(user.username(), "REFRESH", null, null);
+        auditService.record(user.username(), Codes.AUDIT_REFRESH, null, null);
         UserPrincipal principal = new UserPrincipal(user.username(), user.role(), user.department());
         return new LoginResponse(jwtService.createToken(principal), principal.username(),
                 principal.role(), principal.department(), jwtService.validitySeconds(), result.refreshToken());
@@ -118,7 +115,7 @@ public class AuthController {
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         userService.changePassword(user.username(), request.getOldPassword(), request.getNewPassword());
         refreshTokenService.revokeAllForUser(user.username());
-        auditService.record(user.username(), "CHANGE_PASSWORD", null, null);
+        auditService.record(user.username(), Codes.AUDIT_CHANGE_PASSWORD, null, null);
         return Map.of("changed", true);
     }
 

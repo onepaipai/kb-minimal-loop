@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.RequestValidation;
 import com.example.rag.common.Visibility;
 import com.example.rag.dto.AskRequest;
@@ -50,20 +51,16 @@ public class AskController {
     public AskResponse ask(@RequestBody AskRequest request) {
         validateAskRequest(request);
         RagService.AskScope scope = DepartmentScope.askScope(DepartmentScope.currentUser(), request.getDepartment());
-        auditService.record(scope.username(), "ASK", request.getSessionId(), request.getQuestion());
+        auditService.record(scope.username(), Codes.AUDIT_ASK, request.getSessionId(), request.getQuestion());
         return ragService.ask(request, scope);
     }
 
-    /**
-     * 流式问答：与 /api/ask 同一套检索与校验，答案逐 token 以 SSE 推送。
-     * 事件顺序：sources（引用来源）→ token（逐个）→ done；出错时 completeWithError。
-     * 任务跑在 streamExecutor（与入库隔离），客户端断开/超时时取消后台任务，不再继续烧模型 token。
-     */
+    /** 流式问答：与 /api/ask 同一套检索与校验，答案逐 token 以 SSE 推送。 */
     @PostMapping(value = "/ask-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter askStream(@RequestBody AskRequest request) {
         validateAskRequest(request);
         RagService.AskScope scope = DepartmentScope.askScope(DepartmentScope.currentUser(), request.getDepartment());
-        auditService.record(scope.username(), "ASK", request.getSessionId(), request.getQuestion());
+        auditService.record(scope.username(), Codes.AUDIT_ASK, request.getSessionId(), request.getQuestion());
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MILLIS);
         RagService.StreamCancellation cancellation = new RagService.StreamCancellation();
         CompletableFuture<Void> future = CompletableFuture.runAsync(

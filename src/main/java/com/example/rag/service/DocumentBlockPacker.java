@@ -69,7 +69,10 @@ final class DocumentBlockPacker {
         if (rows.length > 1 && rows[1].strip().startsWith("|") && rows[1].contains("-")) {
             header += "\n" + rows[1];
         }
-        int firstDataRow = header.contains("\n")? 2: 1;
+        int firstDataRow = 1;
+        if (header.contains("\n")) {
+            firstDataRow = 2;
+        }
         StringBuilder current = new StringBuilder(header);
         for (int i = firstDataRow; i < rows.length; i++) {
             if (rows[i].length() > maxChars) {
@@ -92,7 +95,10 @@ final class DocumentBlockPacker {
         String[] rows = block.text().split("\n", -1);
         String open = rows[0];
         boolean closed = rows.length > 1 && DocumentBlockSplitter.FENCE.matcher(rows[rows.length - 1]).matches();
-        int lastBody = closed? rows.length - 1: rows.length;
+        int lastBody = rows.length;
+        if (closed) {
+            lastBody = rows.length - 1;
+        }
         StringBuilder current = new StringBuilder(open);
         for (int i = 1; i < lastBody; i++) {
             if (current.length() + 1 + rows[i].length() + 4 > maxChars) {
@@ -101,7 +107,11 @@ final class DocumentBlockPacker {
             }
             current.append("\n").append(rows[i]);
         }
-        pieces.add(new Block(current + (closed? "\n```": ""), block.section(), false));
+        String closeFence = "";
+        if (closed) {
+            closeFence = "\n```";
+        }
+        pieces.add(new Block(current + closeFence, block.section(), false));
     }
 
     /** 片段贪心装块：装满即封块，下一块带上上一块句末结尾的重叠尾巴（放不下就不要）。 */
@@ -141,7 +151,10 @@ final class DocumentBlockPacker {
             return "";
         }
         String tail = window.substring(firstEnd + 1).stripLeading();
-        return tail.length() >= MIN_OVERLAP_CHARS? tail: "";
+        if (tail.length() < MIN_OVERLAP_CHARS) {
+            return "";
+        }
+        return tail;
     }
 
     private int firstSentenceEnd(String text) {

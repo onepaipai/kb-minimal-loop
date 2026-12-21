@@ -18,11 +18,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * 固定窗口限流（数据库实现，多实例共用 rate_limit 表）。
- * 已登录用户每分钟 120 次，未登录（按 IP）每分钟 30 次，超了返回 429。
- * 计数用一条 upsert 原子完成，窗口按分钟对齐；过期窗口由定时任务清理。
- */
+/** 固定窗口限流（数据库实现，多实例共用 rate_limit 表）。 */
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
 

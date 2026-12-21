@@ -14,12 +14,7 @@ import com.example.rag.security.UserPrincipal;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/**
- * 对外 API Key：给别的系统调问答/入库接口用，不用账号密码登录。
- * Key 形如 kb_ + 32 位随机串，库里只存 SHA-256 哈希，明文只在创建时返回一次；吊销后失效。
- * scope：all（除管理接口外都能调，等同于 Key 主人的角色）或 ask（只能问答与看清单）；
- * expires_at 为空表示永不过期，到了时间 validate 直接拒绝。鉴权见 ApiKeyAuthFilter。
- */
+/** 对外 API Key：给别的系统调问答/入库接口用，不用账号密码登录。 */
 @Service
 public class ApiKeyService {
 
@@ -54,7 +49,10 @@ public class ApiKeyService {
 
     /** 建 Key：返回的明文只出现这一次，前端展示后即丢，库里只有哈希；scope 非法或有效期越界抛 IllegalArgumentException。 */
     public CreatedKey create(String name, String username, String scope, Integer expiresInDays) {
-        String effectiveScope = scope == null || scope.isBlank() ? SCOPE_ALL : scope.trim().toLowerCase();
+        String effectiveScope = SCOPE_ALL;
+        if (scope != null && !scope.isBlank()) {
+            effectiveScope = scope.trim().toLowerCase();
+        }
         if (!SCOPE_ALL.equals(effectiveScope) && !SCOPE_ASK.equals(effectiveScope)) {
             throw new IllegalArgumentException("scope 只能是 all 或 ask");
         }
@@ -63,11 +61,17 @@ public class ApiKeyService {
         }
         String rawKey = generateRawKey();
         UUID id = UUID.randomUUID();
-        Instant expiresAt = expiresInDays == null ? null : Instant.now().plusSeconds((long) expiresInDays * 86400);
+        Instant expiresAt = null;
+        if (expiresInDays != null) {
+            expiresAt = Instant.now().plusSeconds((long) expiresInDays * 86400);
+        }
+        java.sql.Timestamp expiresTimestamp = null;
+        if (expiresAt != null) {
+            expiresTimestamp = java.sql.Timestamp.from(expiresAt);
+        }
         jdbcTemplate.update("INSERT INTO api_key (id, key_hash, name, username, scope, expires_at) "
                         + "VALUES (?, ?, ?, ?, ?, ?)",
-                id, sha256Hex(rawKey), name, username, effectiveScope,
-                expiresAt == null ? null : java.sql.Timestamp.from(expiresAt));
+                id, sha256Hex(rawKey), name, username, effectiveScope, expiresTimestamp);
         return new CreatedKey(id, rawKey);
     }
 
@@ -76,17 +80,27 @@ public class ApiKeyService {
         return jdbcTemplate.query(
                 "SELECT id, name, username, revoked, last_used_at, created_at, scope, expires_at FROM api_key "
                         + "ORDER BY created_at DESC",
-                (rs, rowNum) -> new ApiKeyItem(
-                        UUID.fromString(rs.getString("id")),
-                        rs.getString("name"),
-                        rs.getString("username"),
-                        rs.getBoolean("revoked"),
-                        rs.getTimestamp("last_used_at") == null
-                                ? null : rs.getTimestamp("last_used_at").toInstant(),
-                        rs.getTimestamp("created_at").toInstant(),
-                        rs.getString("scope"),
-                        rs.getTimestamp("expires_at") == null
-                                ? null : rs.getTimestamp("expires_at").toInstant()));
+                (rs, rowNum) -> {
+                    java.sql.Timestamp lastUsed = rs.getTimestamp("last_used_at");
+                    Instant lastUsedAt = null;
+                    if (lastUsed != null) {
+                        lastUsedAt = lastUsed.toInstant();
+                    }
+                    java.sql.Timestamp expires = rs.getTimestamp("expires_at");
+                    Instant expiresAt = null;
+                    if (expires != null) {
+                        expiresAt = expires.toInstant();
+                    }
+                    return new ApiKeyItem(
+                            UUID.fromString(rs.getString("id")),
+                            rs.getString("name"),
+                            rs.getString("username"),
+                            rs.getBoolean("revoked"),
+                            lastUsedAt,
+                            rs.getTimestamp("created_at").toInstant(),
+                            rs.getString("scope"),
+                            expiresAt);
+                });
     }
 
     /** 吊销：返回是否改到（不存在返回 false）。 */
@@ -95,10 +109,7 @@ public class ApiKeyService {
                 "UPDATE api_key SET revoked = TRUE WHERE id = ? AND revoked = FALSE", id) > 0;
     }
 
-    /**
-     * 校验 Key：哈希对上、未吊销、未过期，返回主人的身份与权限范围，并更新最后使用时间；
-     * 对不上、已吊销、已过期、主人已被删时返回空。
-     */
+    /** 校验 Key：哈希对上、未吊销、未过期，返回主人的身份与权限范围，并更新最后使用时间； 对不上、已吊销、已过期、主人已被删时返回空。 */
     public Optional<ValidatedKey> validate(String rawKey) {
         List<ValidatedKey> keys = jdbcTemplate.query(
                 "SELECT u.username, u.role, u.department, k.scope FROM api_key k "

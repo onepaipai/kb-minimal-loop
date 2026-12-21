@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.Visibility;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -16,15 +17,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 用户管理：登录校验、创建用户、改密码、查用户清单；密码一律 BCrypt 存 hash。
- * 角色四档：ADMIN 全局、DEPT_ADMIN 管本部门、EDITOR 可上传待审批、USER 只能问答。
- * 登录加固：连续 5 次密码错误锁定 15 分钟；TOTP 双因素在 AuthController 里校验，这里只管存取。
- */
+/** 用户管理：登录校验、创建用户、改密码、查用户清单，密码一律 BCrypt 存哈希。 */
 @Service
 public class UserService {
 
-    private static final Set<String> ROLES = Set.of("ADMIN", "DEPT_ADMIN", "EDITOR", "USER");
+    private static final Set<String> ROLES = Set.of(
+            Codes.ROLE_ADMIN, Codes.ROLE_DEPT_ADMIN, Codes.ROLE_EDITOR, Codes.ROLE_USER);
     /** 连续失败这么多次后锁定账号 */
     public static final int MAX_FAILED_ATTEMPTS = 5;
     /** 锁定时长（分钟） */
@@ -87,10 +85,7 @@ public class UserService {
         return count != null && count > 0;
     }
 
-    /**
-     * 用户清单：管理员看全部，部门管理员只看本部门的人（自己的账号也在其中）。
-     * 其他角色不调这个接口，调了也只返回空清单。
-     */
+    /** 用户清单：管理员看全部，部门管理员只看本部门的人（自己的账号也在其中）。 其他角色不调这个接口，调了也只返回空清单。 */
     public List<UserSummary> listUsers(UserPrincipal scope) {
         if (scope != null && scope.isDeptAdmin()) {
             return jdbcTemplate.query(
@@ -108,22 +103,25 @@ public class UserService {
                         rs.getString("department"), rs.getObject("created_at", OffsetDateTime.class)));
     }
 
-    /**
-     * role 不传默认 USER；ADMIN 必须无部门，DEPT_ADMIN 必须有所属部门。
-     * 密码策略：至少 10 位且含字母和数字。
-     */
+    /** role 不传默认 USER；ADMIN 必须无部门，DEPT_ADMIN 必须有所属部门。 密码策略：至少 10 位且含字母和数字。 */
     public UserSummary createUser(String username, String rawPassword, String role, String department) {
         validateUsername(username);
         PasswordPolicy.validate(rawPassword);
-        String cleanRole = role == null ? "USER" : role.toUpperCase(Locale.ROOT);
+        String cleanRole = Codes.ROLE_USER;
+        if (role != null) {
+            cleanRole = role.toUpperCase(Locale.ROOT);
+        }
         if (!ROLES.contains(cleanRole)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "role 只允许 ADMIN、DEPT_ADMIN、EDITOR、USER");
         }
-        String cleanDepartment = department == null ? null : Visibility.normalize(department);
-        if ("ADMIN".equals(cleanRole) && cleanDepartment != null) {
+        String cleanDepartment = null;
+        if (department != null) {
+            cleanDepartment = Visibility.normalize(department);
+        }
+        if (Codes.ROLE_ADMIN.equals(cleanRole) && cleanDepartment != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ADMIN 不能有所属部门");
         }
-        if ("DEPT_ADMIN".equals(cleanRole) && cleanDepartment == null) {
+        if (Codes.ROLE_DEPT_ADMIN.equals(cleanRole) && cleanDepartment == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DEPT_ADMIN 必须有所属部门");
         }
         try {
@@ -137,10 +135,7 @@ public class UserService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "创建用户后查询失败"));
     }
 
-    /**
-     * OIDC 用户首次登录时建账号：默认 USER、无部门，密码是随机串（不知道，无法用密码登录）；
-     * 管理员事后用改用户接口调角色和部门。
-     */
+    /** OIDC 用户首次登录时建账号：默认 USER、无部门，密码是随机串（不知道，无法用密码登录）； 管理员事后用改用户接口调角色和部门。 */
     public UserSummary createOidcUser(String username, String subject) {
         validateUsername(username);
         try {
@@ -159,13 +154,16 @@ public class UserService {
     public UserSummary updateUser(String username, String role, String department) {
         UserRow user = findByUsername(username)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "用户不存在"));
-        String cleanRole = role == null ? user.role() : role.toUpperCase(Locale.ROOT);
+        String cleanRole = user.role();
+        if (role != null) {
+            cleanRole = role.toUpperCase(Locale.ROOT);
+        }
         if (!ROLES.contains(cleanRole)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "role 只允许 ADMIN、DEPT_ADMIN、EDITOR、USER");
         }
         // department 不传保持原值，传空串表示清空；升 ADMIN 时部门自动清空
         String cleanDepartment;
-        if ("ADMIN".equals(cleanRole)) {
+        if (Codes.ROLE_ADMIN.equals(cleanRole)) {
             cleanDepartment = null;
         } else if (department == null) {
             cleanDepartment = user.department();
@@ -174,7 +172,7 @@ public class UserService {
         } else {
             cleanDepartment = Visibility.normalize(department);
         }
-        if ("DEPT_ADMIN".equals(cleanRole) && cleanDepartment == null) {
+        if (Codes.ROLE_DEPT_ADMIN.equals(cleanRole) && cleanDepartment == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DEPT_ADMIN 必须有所属部门");
         }
         jdbcTemplate.update("UPDATE app_user SET role = ?, department = ? WHERE username = ?",

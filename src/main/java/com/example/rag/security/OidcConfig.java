@@ -8,10 +8,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.ClientRegistrations;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 
-/**
- * OIDC 注册：只在 OIDC_ENABLED=true 时建。启动时会拉取 IdP 的 discovery 文档，
- * 所以开启后 IdP 必须可达；不开时这个配置不存在，应用完全不受影响。
- */
+/** OIDC 注册：只在 OIDC_ENABLED=true 时建。启动时会拉取 IdP 的 discovery 文档， 所以开启后 IdP 必须可达；不开时这个配置不存在，应用完全不受影响。 */
 @Configuration
 @ConditionalOnProperty(name = "app.oidc.enabled", havingValue = "true")
 public class OidcConfig {

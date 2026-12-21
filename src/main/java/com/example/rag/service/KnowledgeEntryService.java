@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.TextUtils;
 import com.example.rag.common.Visibility;
 import com.example.rag.security.DepartmentScope;
@@ -15,11 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 知识条目：在线撰写正文直接入库，不必做成文件上传。
- * 正文原文存 knowledge_entry 表供编辑；切块向量化复用 IngestService 的同名替换管线（source = 标题.md），
- * 审批状态与版本号规则和文件上传完全一致；分类与标签在入库成功后回填到当前版块的元数据上。
- */
+/** 知识条目：在线撰写正文直接入库，不必做成文件上传。 */
 @Service
 public class KnowledgeEntryService {
 
@@ -84,7 +81,7 @@ public class KnowledgeEntryService {
             KnowledgeEntrySaved saved = payloadHelper.ingestChunks(id, title.trim(), source, content,
                     effectiveVisibility, status, category, tags);
             payloadHelper.notifyIfPending(source, status);
-            auditService.record(user.username(), "CREATE_ENTRY", title.trim(),
+            auditService.record(user.username(), Codes.AUDIT_CREATE_ENTRY, title.trim(),
                     "visibility=" + effectiveVisibility + " status=" + status);
             return saved;
         } catch (RuntimeException error) {
@@ -117,7 +114,7 @@ public class KnowledgeEntryService {
                     effectiveVisibility, status, id);
             KnowledgeEntrySaved saved = payloadHelper.ingestChunks(id, row.title(), row.source(), effectiveContent,
                     effectiveVisibility, status, effectiveCategory, effectiveTags);
-            auditService.record(user.username(), "UPDATE_ENTRY", row.title(),
+            auditService.record(user.username(), Codes.AUDIT_UPDATE_ENTRY, row.title(),
                     "visibility=" + effectiveVisibility + " status=" + status);
             return saved;
         } catch (RuntimeException error) {
@@ -135,7 +132,7 @@ public class KnowledgeEntryService {
         DepartmentScope.requireCanDeleteDocument(user, row.visibility());
         documentManageService.removeBySource(row.source());
         jdbcTemplate.update("DELETE FROM knowledge_entry WHERE id = ?", id);
-        auditService.record(user.username(), "DELETE_ENTRY", row.title(), null);
+        auditService.record(user.username(), Codes.AUDIT_DELETE_ENTRY, row.title(), null);
     }
 
     /** 批量删条目：先统一校验全部行级权限，任一越权整体 403；再逐条删并返回成功 id（非原子）。 */
@@ -175,11 +172,7 @@ public class KnowledgeEntryService {
         jdbcTemplate.update("DELETE FROM knowledge_entry WHERE source = ?", source);
     }
 
-    /**
-     * 条目清单：department 为 null 表示不限范围（管理员未指定部门，看全部），传了列全员加该部门的。
-     * 管理视角（includePending=true）看全部状态；普通视角只看已发布的，外加本人写的
-     * （编辑写的条目待审批时自己还能看到、能改，不至于在清单里消失）。
-     */
+    /** 条目清单：department 为 null 表示不限范围（管理员未指定部门，看全部），传了列全员加该部门的。 */
     public List<KnowledgeEntryItem> list(String department, String status, boolean includePending,
                                          String callerUsername) {
         return list(department, status, includePending, callerUsername, null, null);

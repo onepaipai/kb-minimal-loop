@@ -18,10 +18,7 @@ public final class TextUtils {
         return trimmed;
     }
 
-    /**
-     * 逗号或分号分隔的多值归一：按中英文逗号与分号拆开、去空格、忽略空段，
-     * 重新用英文逗号连接；全部为空时返回 null。标签与匹配关键词共用这一套规则。
-     */
+    /** 逗号或分号分隔的多值归一：按中英文逗号与分号拆开、去空格、忽略空段， 重新用英文逗号连接；全部为空时返回 null。标签与匹配关键词共用这一套规则。 */
     public static String normalizeList(String value) {
         String cleaned = blankToNull(value);
         if (cleaned == null) {

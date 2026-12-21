@@ -37,9 +37,18 @@ public class FeedbackService {
     public FeedbackStats stats() {
         Long total = jdbcTemplate.queryForObject("SELECT count(*) FROM feedback", Long.class);
         Long helpful = jdbcTemplate.queryForObject("SELECT count(*) FROM feedback WHERE helpful = TRUE", Long.class);
-        long totalCount = total == null ? 0 : total;
-        long helpfulCount = helpful == null ? 0 : helpful;
-        double rate = totalCount == 0 ? 0 : (double) helpfulCount / totalCount;
+        long totalCount = 0;
+        if (total != null) {
+            totalCount = total;
+        }
+        long helpfulCount = 0;
+        if (helpful != null) {
+            helpfulCount = helpful;
+        }
+        double rate = 0;
+        if (totalCount != 0) {
+            rate = (double) helpfulCount / totalCount;
+        }
         return new FeedbackStats(totalCount, helpfulCount, rate);
     }
 
@@ -52,7 +61,10 @@ public class FeedbackService {
         if (text == null) {
             return "";
         }
-        return text.length() > MAX_TEXT_LENGTH ? text.substring(0, MAX_TEXT_LENGTH) : text;
+        if (text.length() > MAX_TEXT_LENGTH) {
+            return text.substring(0, MAX_TEXT_LENGTH);
+        }
+        return text;
     }
 
     private static String feedbackKey(String username, String question, String answer) {

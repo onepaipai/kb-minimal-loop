@@ -9,11 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 部门注册表：代号主键，parent_code 搭组织架构树。
- * 上传时用到未登记的代号自动建一条（name 默认为代号），管理员可在部门管理里改名、挂父部门；
- * 已有文档在用的部门不允许删除（先删文档或改可见性）。
- */
+/** 部门注册表：代号主键，parent_code 搭组织架构树。 上传时用到未登记的代号自动建一条（name 默认为代号），管理员可在部门管理里改名、挂父部门； 已有文档在用的部门不允许删除（先删文档或改可见性）。 */
 @Service
 public class DepartmentService {
 
@@ -28,7 +24,8 @@ public class DepartmentService {
 
     public List<Department> listDepartments() {
         return jdbcTemplate.query("SELECT code, name, parent_code FROM department ORDER BY code",
-                (rs, rowNum) -> new Department(rs.getString("code"), rs.getString("name"), rs.getString("parent_code")));
+                (rs, rowNum) -> new Department(rs.getString("code"), rs.getString("name"),
+                        rs.getString("parent_code")));
     }
 
     public boolean exists(String code) {
@@ -51,7 +48,10 @@ public class DepartmentService {
         if (name == null || name.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "部门名称不能为空");
         }
-        String cleanParent = parentCode == null || parentCode.isBlank() ? null : Visibility.normalize(parentCode);
+        String cleanParent = null;
+        if (parentCode != null && !parentCode.isBlank()) {
+            cleanParent = Visibility.normalize(parentCode);
+        }
         if (cleanCode.equals(cleanParent)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "部门不能把自己当父部门");
         }

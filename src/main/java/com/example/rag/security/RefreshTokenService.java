@@ -12,11 +12,7 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
-/**
- * Refresh Token：不透明随机串（32 字节），有效期 7 天；库里只存 SHA-256 哈希。
- * 每次刷新都轮换：旧 Token 立即吊销，换回一对新 Token；改密码时吊销该用户全部 Token。
- * Access Token（JWT，8 小时）过期后靠它续期，不用重新登录；它本身过期或被吊销才回登录页。
- */
+/** Refresh Token：不透明随机串（32 字节），有效期 7 天，库里只存哈希。 */
 @Service
 public class RefreshTokenService {
 

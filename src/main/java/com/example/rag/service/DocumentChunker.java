@@ -8,11 +8,7 @@ import dev.langchain4j.data.document.DocumentSplitter;
 import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.segment.TextSegment;
 
-/**
- * 结构感知切块器，替代通用递归切块：按标题、表格、代码围栏、段落分块，
- * 每块带章节路径前缀与块元数据；重叠只在句末断开，不断句；表格与代码围栏不拦腰切。
- * 块上限是硬上限（maxChars），重叠部分不计入；maxChars/overlapChars 由配置传入。
- */
+/** 结构感知切块器：按标题、表格、代码围栏、段落分块，每块带章节前缀，重叠在句末断开。 */
 public class DocumentChunker implements DocumentSplitter {
 
     private static final String SECTION_PREFIX_FORMAT = "\n";

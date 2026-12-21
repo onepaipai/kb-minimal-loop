@@ -1,5 +1,7 @@
 package com.example.rag.service;
 
+import com.example.rag.common.Codes;
+
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +23,7 @@ public class JdbcIngestJobStore implements IngestJobStore {
 
     @Override
     public IngestJob create(String source, String username, String visibility) {
-        return createWithPayload(source, username, visibility, false, "pending", null);
+        return createWithPayload(source, username, visibility, false, Codes.DOC_PENDING, null);
     }
 
     @Override

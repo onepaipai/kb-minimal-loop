@@ -5,9 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-/**
- * 知识库服务启动类。
- */
+/** 知识库服务启动类。 */
 @SpringBootApplication
 @EnableScheduling
 @EnableAsync

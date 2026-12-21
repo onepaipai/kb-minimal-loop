@@ -2,8 +2,8 @@ package com.example.rag.service;
 
 import java.util.UUID;
 
+import com.example.rag.common.Codes;
 import com.example.rag.dto.IngestResponse;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -21,20 +21,12 @@ public class IngestJobRunner {
     private final NotificationService notificationService;
     private final String workerId = UUID.randomUUID().toString();
 
-    @Autowired
     public IngestJobRunner(IngestJobStore jobStore, IngestService ingestService, CodeIngestService codeIngestService,
                            NotificationService notificationService) {
         this.jobStore = jobStore;
         this.ingestService = ingestService;
         this.codeIngestService = codeIngestService;
         this.notificationService = notificationService;
-    }
-
-    IngestJobRunner(IngestJobStore jobStore, IngestService ingestService, CodeIngestService codeIngestService) {
-        this.jobStore = jobStore;
-        this.ingestService = ingestService;
-        this.codeIngestService = codeIngestService;
-        this.notificationService = null;
     }
 
     /** 新任务和恢复任务都只传 jobId，后台从数据库读取输入，进程重启后仍可接管。 */
@@ -72,7 +64,7 @@ public class IngestJobRunner {
                     ? codeIngestService.ingestJavaBytes(bytes, fileName, visibility, status)
                     : ingestService.ingestBytes(bytes, fileName, visibility, status);
             jobStore.updateStatus(jobId, "DONE", response.getChunks(), null);
-            if ("pending".equals(status) && notificationService != null) {
+            if (Codes.DOC_PENDING.equals(status)) {
                 notificationService.notifyPendingApproval(fileName, visibility);
             }
         } catch (ResponseStatusException e) {

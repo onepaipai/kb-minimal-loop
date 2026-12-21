@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
+import com.example.rag.common.Codes;
 import com.example.rag.common.Visibility;
 import com.example.rag.dto.IngestResponse;
 import com.example.rag.service.AsyncIngestService;
@@ -64,7 +65,8 @@ public class IngestController {
     /** 上传文档并切块入库，支持 .txt/.pdf/.doc/.docx/.md/.java/.xls/.xlsx/.ppt/.pptx；visibility 可选，不传默认全员可见。 */
     @PostMapping("/ingest")
     public IngestResponse ingest(@RequestParam("file") MultipartFile file,
-                                 @RequestParam(value = "visibility", required = false) String visibility) throws IOException {
+                                 @RequestParam(value = "visibility", required = false) String visibility)
+            throws IOException {
         UploadPrep prep = prepareUpload(file, visibility);
         IngestResponse response;
         if (prep.lowerName().endsWith(JAVA_SUFFIX)) {
@@ -73,9 +75,11 @@ public class IngestController {
         } else {
             response = ingestService.ingest(file, prep.visibility(), prep.status());
         }
-        auditService.record(prep.user().username(), "UPLOAD", prep.fileName(),
+        auditService.record(prep.user().username(), Codes.AUDIT_UPLOAD, prep.fileName(),
                 "visibility=" + prep.visibility() + " status=" + prep.status());
-        notifyIfPending(prep);
+        if (Codes.DOC_PENDING.equals(prep.status())) {
+            notificationService.notifyPendingApproval(prep.fileName(), prep.visibility());
+        }
         return response;
     }
 
@@ -88,7 +92,7 @@ public class IngestController {
         UploadPrep prep = prepareUpload(file, visibility);
         IngestJobStore.IngestJob job = asyncIngestService.submit(file.getBytes(), prep.fileName(),
                 prep.lowerName().endsWith(JAVA_SUFFIX), prep.visibility(), prep.status(), prep.user().username());
-        auditService.record(prep.user().username(), "UPLOAD", prep.fileName(),
+        auditService.record(prep.user().username(), Codes.AUDIT_UPLOAD, prep.fileName(),
                 "async jobId=" + job.id() + " visibility=" + prep.visibility() + " status=" + prep.status());
         // 异步任务只有真正入库并发布成功后才通知审批，避免失败任务制造假待审批通知。
         return job;
@@ -106,23 +110,22 @@ public class IngestController {
         return job;
     }
 
-    /** 待审批的上传给管理员发提醒；直接发布的（status=approved）不发。 */
-    private void notifyIfPending(UploadPrep prep) {
-        if ("pending".equals(prep.status())) {
-            notificationService.notifyPendingApproval(prep.fileName(), prep.visibility());
-        }
-    }
-
     /** 上传前的公共校验：权限、可见性、部门登记、审批初始状态、后缀白名单。 */
     private UploadPrep prepareUpload(MultipartFile file, String visibility) {
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         DepartmentScope.requireCanUpload(user);
-        String effectiveVisibility = visibility == null ? Visibility.ALL : Visibility.normalize(visibility);
+        String effectiveVisibility = Visibility.ALL;
+        if (visibility != null) {
+            effectiveVisibility = Visibility.normalize(visibility);
+        }
         DepartmentScope.checkUploadVisibility(user, effectiveVisibility);
         departmentService.ensureDepartment(effectiveVisibility);
         String status = DepartmentScope.initialDocStatus(user, effectiveVisibility);
         String fileName = file.getOriginalFilename();
-        String lowerName = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
+        String lowerName = "";
+        if (fileName != null) {
+            lowerName = fileName.toLowerCase(Locale.ROOT);
+        }
         if (SUPPORTED_SUFFIXES.stream().noneMatch(lowerName::endsWith)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "仅支持 .txt/.pdf/.doc/.docx/.md/.java/.xls/.xlsx/.ppt/.pptx 文件");

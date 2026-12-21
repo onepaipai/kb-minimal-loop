@@ -16,12 +16,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
-/**
- * DashScope 原生重排接口（qwen3-rerank，2026-11-18 对阿里云文档核实）：
- * POST {baseUrl}，体为 {model, input:{query, documents}, parameters:{top_n}}，
- * 返回 output.results[]（index + relevance_score，按分排好）。gte-rerank 已停用，不用。
- * 超时、4xx/5xx、解析失败都直接抛异常，由 RerankService 回退 RRF 顺序。
- */
+/** DashScope 原生重排接口（qwen3-rerank）：POST baseUrl，返回 output.results[]（index + relevance_score）。 */
 @Component
 public class DashScopeRerankClient implements RerankClient {
 
@@ -56,8 +51,14 @@ public class DashScopeRerankClient implements RerankClient {
                 .retrieve()
                 .body(JsonNode.class);
         if (root == null || !root.has("output")) {
-            String message = root == null ? null : root.path("message").asText(null);
-            throw new RerankException("重排接口返回异常：" + (message == null ? "无 output" : message));
+            String message = "无 output";
+            if (root != null) {
+                String reason = root.path("message").asText(null);
+                if (reason != null) {
+                    message = reason;
+                }
+            }
+            throw new RerankException("重排接口返回异常：" + message);
         }
         List<RerankedDoc> ranked = new ArrayList<>();
         for (JsonNode result : root.path("output").path("results")) {
