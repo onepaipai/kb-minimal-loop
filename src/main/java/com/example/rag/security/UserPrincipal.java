@@ -3,7 +3,11 @@ package com.example.rag.security;
 import com.example.rag.common.Codes;
 
 /** 登录用户的身份：用户名、角色（ADMIN/DEPT_ADMIN/EDITOR/USER）、归属部门（null 表示管理员，无部门归属）。 */
-public record UserPrincipal(String username, String role, String department) {
+public record UserPrincipal(String username, String role, String department, Integer tokenVersion) {
+
+    public UserPrincipal(String username, String role, String department) {
+        this(username, role, department, null);
+    }
 
     public boolean isAdmin() {
         return Codes.ROLE_ADMIN.equals(role);

@@ -66,8 +66,19 @@ public class NotificationService {
     public void notifyDecision(String source, String actorUsername, boolean approved, String reason) {
         try {
             List<String> uploaders = jdbcTemplate.query(
-                    "SELECT username FROM ingest_job WHERE source = ? ORDER BY created_at DESC LIMIT 1",
+                    "SELECT username FROM document_version WHERE source = ? AND username IS NOT NULL "
+                            + "ORDER BY version DESC LIMIT 1",
                     (rs, rowNum) -> rs.getString(1), source);
+            if (uploaders.isEmpty()) {
+                uploaders = jdbcTemplate.query(
+                        "SELECT username FROM knowledge_entry WHERE source = ? LIMIT 1",
+                        (rs, rowNum) -> rs.getString(1), source);
+            }
+            if (uploaders.isEmpty()) {
+                uploaders = jdbcTemplate.query(
+                        "SELECT username FROM ingest_job WHERE source = ? ORDER BY created_at DESC LIMIT 1",
+                        (rs, rowNum) -> rs.getString(1), source);
+            }
             if (uploaders.isEmpty() || uploaders.get(0).equals(actorUsername)) {
                 return;
             }

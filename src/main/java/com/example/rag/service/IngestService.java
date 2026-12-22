@@ -56,18 +56,28 @@ public class IngestService {
 
     /** 按后缀分流解析入库：txt/md 直读 UTF-8，其余交给 Tika，同名文件整体替换。 */
     public IngestResponse ingest(MultipartFile file, String visibility, String status) throws IOException {
-        return ingestBytes(file.getBytes(), file.getOriginalFilename(), visibility, status);
+        return ingest(file, visibility, status, null);
+    }
+
+    public IngestResponse ingest(MultipartFile file, String visibility, String status, String username)
+            throws IOException {
+        return ingestBytes(file.getBytes(), file.getOriginalFilename(), visibility, status, true, username);
     }
 
     /** 同 ingest，但入参是已读进内存的字节数组，供异步入库在后台线程调用。 */
     public IngestResponse ingestBytes(byte[] bytes, String fileName, String visibility, String status)
             throws IOException {
-        return ingestBytes(bytes, fileName, visibility, status, true);
+        return ingestBytes(bytes, fileName, visibility, status, true, null);
     }
 
     /** 在线知识条目没有"上传原件"，传 false 跳过 blob 保存；其余入库规则完全相同。 */
     public IngestResponse ingestBytes(byte[] bytes, String fileName, String visibility, String status,
                                       boolean saveBlob) throws IOException {
+        return ingestBytes(bytes, fileName, visibility, status, saveBlob, null);
+    }
+
+    public IngestResponse ingestBytes(byte[] bytes, String fileName, String visibility, String status,
+                                      boolean saveBlob, String username) throws IOException {
         String content = new String(bytes, StandardCharsets.UTF_8);
         if (content.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "文件内容为空");
@@ -82,7 +92,7 @@ public class IngestService {
                     visibility, status);
         }
         String batch = UUID.randomUUID().toString();
-        int version = documentManageService.reserveVersion(fileName, batch, fileHash, visibility, status, null);
+        int version = documentManageService.reserveVersion(fileName, batch, fileHash, visibility, status, username);
         Metadata metadata = new Metadata();
         metadata.put(MetadataKeys.SOURCE, fileName);
         metadata.put(MetadataKeys.FILE_HASH, fileHash);

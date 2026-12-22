@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.example.rag.common.RequestValidation;
 import com.example.rag.dto.SessionBatchDeleteRequest;
 import com.example.rag.security.DepartmentScope;
 import com.example.rag.service.ChatSessionService;
@@ -52,6 +53,7 @@ public class SessionController {
     /** 批量删会话：按 username 天然隔离，逐条删返回成功清单（非原子）。 */
     @PostMapping("/batch-delete")
     public Map<String, Object> batchDelete(@RequestBody SessionBatchDeleteRequest request) {
+        request = RequestValidation.requireBody(request);
         String username = DepartmentScope.requireCurrentUser().username();
         List<String> ids = requireIds(request);
         List<String> deleted = new ArrayList<>();

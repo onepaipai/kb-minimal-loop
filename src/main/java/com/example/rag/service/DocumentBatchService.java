@@ -1,6 +1,7 @@
 package com.example.rag.service;
 
 import com.example.rag.common.Codes;
+import com.example.rag.security.DepartmentScope;
 import com.example.rag.security.UserPrincipal;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,14 +18,16 @@ public class DocumentBatchService {
     private final KnowledgeEntryService knowledgeEntryService;
     private final AuditService auditService;
     private final NotificationService notificationService;
+    private final DepartmentService departmentService;
 
     public DocumentBatchService(DocumentManageService documentManageService,
                                 KnowledgeEntryService knowledgeEntryService, AuditService auditService,
-                                NotificationService notificationService) {
+                                NotificationService notificationService, DepartmentService departmentService) {
         this.documentManageService = documentManageService;
         this.knowledgeEntryService = knowledgeEntryService;
         this.auditService = auditService;
         this.notificationService = notificationService;
+        this.departmentService = departmentService;
     }
 
     /** 单条审批：改状态、同步条目行、记审计（含驳回理由）、发通知。 */
@@ -113,11 +116,14 @@ public class DocumentBatchService {
     /** 批量改可见性：只改现行块，返回成功/失败清单（非原子）。 */
     @Transactional
     public Map<String, Object> updateVisibility(List<String> sources, String visibility, UserPrincipal user) {
+        DepartmentScope.checkUploadVisibility(user, visibility);
+        departmentService.ensureDepartment(visibility);
         List<String> updated = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         for (String source : sources) {
             try {
                 int chunks = documentManageService.updateVisibility(source, visibility);
+                knowledgeEntryService.syncVisibilityBySource(source, visibility);
                 auditService.record(user.username(), Codes.AUDIT_VISIBILITY, source,
                         "visibility=" + visibility + ",chunks=" + chunks);
                 updated.add(source);

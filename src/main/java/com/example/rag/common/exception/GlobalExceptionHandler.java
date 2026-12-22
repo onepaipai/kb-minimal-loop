@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 
 /** 统一异常处理：所有接口错误都返回同一结构，不直接抛堆栈。 */
 @RestControllerAdvice
@@ -26,6 +27,14 @@ public class GlobalExceptionHandler {
         log.warn("请求失败 {} {}：{}", request.getMethod(), request.getRequestURI(), message);
         return ResponseEntity.status(status)
                 .body(ErrorResponse.of(status.value(), message, request.getRequestURI()));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex,
+                                                               HttpServletRequest request) {
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(HttpStatus.BAD_REQUEST.value(), "请求体格式错误或不能为空",
+                        request.getRequestURI()));
     }
 
     @ExceptionHandler(Exception.class)

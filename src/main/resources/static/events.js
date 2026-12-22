@@ -186,10 +186,11 @@ $('askForm').addEventListener('submit', async (e) => {
         const result = $('askStream').checked
             ? await askStream(request, bubble, controller.signal)
             : await askOnce(request, bubble);
+        assistantEl.dataset.feedbackToken = result.feedbackToken || '';
         // 流式期间用户可能已切到别的会话：答案只进发起提问的那个会话的缓存
         if (askedSessionId === currentSessionId && !result.stopped) {
             cachedMessages.push({ role: 'assistant', text: result.answer,
-                hits: result.hits || [], question });
+                hits: result.hits || [], question, feedbackToken: result.feedbackToken || null });
         }
         // 服务端已落库会话与消息，刷新左侧清单让新会话/新标题出现
         refreshSessionList();

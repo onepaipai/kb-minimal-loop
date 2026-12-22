@@ -38,7 +38,7 @@ public class UserService {
 
     public record UserRow(UUID id, String username, String passwordHash, String role, String department,
                           String totpSecret, boolean totpEnabled, int failedAttempts, OffsetDateTime lockedUntil,
-                          String oidcSubject) {
+                          String oidcSubject, int tokenVersion) {
     }
 
     public record UserSummary(String username, String role, String department, OffsetDateTime createdAt) {
@@ -48,12 +48,12 @@ public class UserService {
         try {
             UserRow row = jdbcTemplate.queryForObject(
                     "SELECT id, username, password_hash, role, department, totp_secret, totp_enabled, "
-                            + "failed_attempts, locked_until, oidc_subject FROM app_user WHERE username = ?",
+                            + "failed_attempts, locked_until, oidc_subject, token_version FROM app_user WHERE username = ?",
                     (rs, rowNum) -> new UserRow(UUID.fromString(rs.getString("id")), rs.getString("username"),
                             rs.getString("password_hash"), rs.getString("role"), rs.getString("department"),
                             rs.getString("totp_secret"), rs.getBoolean("totp_enabled"),
                             rs.getInt("failed_attempts"), rs.getObject("locked_until", OffsetDateTime.class),
-                            rs.getString("oidc_subject")),
+                            rs.getString("oidc_subject"), rs.getInt("token_version")),
                     username);
             return Optional.ofNullable(row);
         } catch (EmptyResultDataAccessException e) {
@@ -66,12 +66,12 @@ public class UserService {
         try {
             UserRow row = jdbcTemplate.queryForObject(
                     "SELECT id, username, password_hash, role, department, totp_secret, totp_enabled, "
-                            + "failed_attempts, locked_until, oidc_subject FROM app_user WHERE oidc_subject = ?",
+                            + "failed_attempts, locked_until, oidc_subject, token_version FROM app_user WHERE oidc_subject = ?",
                     (rs, rowNum) -> new UserRow(UUID.fromString(rs.getString("id")), rs.getString("username"),
                             rs.getString("password_hash"), rs.getString("role"), rs.getString("department"),
                             rs.getString("totp_secret"), rs.getBoolean("totp_enabled"),
                             rs.getInt("failed_attempts"), rs.getObject("locked_until", OffsetDateTime.class),
-                            rs.getString("oidc_subject")),
+                            rs.getString("oidc_subject"), rs.getInt("token_version")),
                     subject);
             return Optional.ofNullable(row);
         } catch (EmptyResultDataAccessException e) {
@@ -189,8 +189,13 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "原密码错误");
         }
         PasswordPolicy.validate(newPassword);
-        jdbcTemplate.update("UPDATE app_user SET password_hash = ? WHERE username = ?",
+        jdbcTemplate.update("UPDATE app_user SET password_hash = ?, token_version = token_version + 1 WHERE username = ?",
                 passwordEncoder.encode(newPassword), username);
+    }
+
+    /** 退出登录时递增版本，让当前用户的 Access Token 立即失效。 */
+    public void invalidateAccessTokens(String username) {
+        jdbcTemplate.update("UPDATE app_user SET token_version = token_version + 1 WHERE username = ?", username);
     }
 
     /** 账号是否在锁定期内（locked_until 在未来）。 */

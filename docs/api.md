@@ -242,7 +242,7 @@ curl -X POST http://localhost:8080/api/auth/totp/disable -H "Authorization: Bear
 curl -X POST http://localhost:8080/api/feedback -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"question":"请假超过3天找谁批？","answer":"……","helpful":true}'
 ```
 
-`helpful` 为 true 好评、false 差评；问答原文截断存 500 字。管理员看好评率见 [反馈统计](#get-apiadminfeedbackstats--问答反馈统计仅-admin)。
+`helpful` 为 true 好评、false 差评；反馈必须带 `/api/ask` 返回的 `feedbackToken`，或带服务端会话中的 assistant `messageId`，服务端不会接受伪造的问答内容；问答原文截断存 500 字。管理员看好评率见 [反馈统计](#get-apiadminfeedbackstats--问答反馈统计仅-admin)。
 
 ## POST /api/admin/users —— 创建用户
 

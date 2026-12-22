@@ -31,6 +31,6 @@ public class FeedbackController {
         RequestValidation.validateFeedback(request.getQuestion(), request.getAnswer(), request.getHelpful());
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         feedbackService.submit(user.username(), request.getQuestion(), request.getAnswer(),
-                request.getHelpful() != null && request.getHelpful());
+                request.getHelpful() != null && request.getHelpful(), request.getFeedbackToken(), request.getMessageId());
     }
 }

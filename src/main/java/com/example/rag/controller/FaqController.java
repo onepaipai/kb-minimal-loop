@@ -40,6 +40,7 @@ public class FaqController {
     @PostMapping
     @PreAuthorize("hasRole('ADMIN') or hasRole('DEPT_ADMIN')")
     public FaqService.FaqEntry create(@RequestBody FaqCreateRequest request) {
+        request = RequestValidation.requireBody(request);
         if (request.getQuestion() == null || request.getQuestion().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "question 不能为空");
         }
@@ -77,6 +78,7 @@ public class FaqController {
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN') or hasRole('DEPT_ADMIN')")
     public FaqService.FaqEntry update(@PathVariable UUID id, @RequestBody FaqUpdateRequest request) {
+        request = RequestValidation.requireBody(request);
         UserPrincipal caller = DepartmentScope.requireCurrentUser();
         faqService.requireCanManage(caller, faqService.get(id).department());
         String department = null;
@@ -100,6 +102,7 @@ public class FaqController {
     @PostMapping("/batch-delete")
     @PreAuthorize("hasRole('ADMIN') or hasRole('DEPT_ADMIN')")
     public Map<String, Object> batchDelete(@RequestBody FaqBatchDeleteRequest request) {
+        request = RequestValidation.requireBody(request);
         UserPrincipal caller = DepartmentScope.requireCurrentUser();
         List<UUID> validatedIds = RequestValidation.requireIds(request.getIds());
         FaqService.BatchDeleteResult result = faqService.batchDelete(validatedIds, caller);

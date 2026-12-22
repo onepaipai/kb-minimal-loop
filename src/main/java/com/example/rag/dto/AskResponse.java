@@ -8,6 +8,7 @@ import java.util.List;
 public class AskResponse {
 
     private String answer;
+    private String feedbackToken;
     private List<String> sources;
     private List<ReferenceHit> hits;
 
@@ -17,6 +18,14 @@ public class AskResponse {
 
     public void setAnswer(String answer) {
         this.answer = answer;
+    }
+
+    public String getFeedbackToken() {
+        return feedbackToken;
+    }
+
+    public void setFeedbackToken(String feedbackToken) {
+        this.feedbackToken = feedbackToken;
     }
 
     public List<String> getSources() {

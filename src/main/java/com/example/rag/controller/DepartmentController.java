@@ -2,6 +2,7 @@ package com.example.rag.controller;
 
 import java.util.List;
 
+import com.example.rag.common.RequestValidation;
 import com.example.rag.dto.DepartmentRequest;
 import com.example.rag.service.DepartmentService;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -34,6 +35,7 @@ public class DepartmentController {
     /** 新建部门：code 为代号（小写字母数字下划线中划线），parentCode 可空。 */
     @PostMapping
     public DepartmentService.Department createDepartment(@RequestBody DepartmentRequest request) {
+        request = RequestValidation.requireBody(request);
         return departmentService.createDepartment(request.getCode(), request.getName(), request.getParentCode());
     }
 

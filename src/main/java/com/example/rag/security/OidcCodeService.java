@@ -44,12 +44,8 @@ public class OidcCodeService {
         if (code == null || code.isBlank()) {
             return Optional.empty();
         }
-        return store.find(sha256Hex(code))
-                .filter(row -> !row.used() && row.expiresAt().isAfter(clock.instant()))
-                .map(row -> {
-                    store.markUsed(row.codeHash());
-                    return row.username();
-                });
+        return store.consume(sha256Hex(code), clock.instant())
+                .map(OidcCodeStore.OidcCodeRow::username);
     }
 
     static String sha256Hex(String raw) {

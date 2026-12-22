@@ -3,6 +3,7 @@ package com.example.rag.controller;
 import java.util.List;
 
 import com.example.rag.common.Codes;
+import com.example.rag.common.RequestValidation;
 import com.example.rag.dto.AuditLogListResponse;
 import com.example.rag.dto.CreateUserRequest;
 import com.example.rag.dto.UpdateUserRequest;
@@ -50,6 +51,7 @@ public class AdminController {
     @PostMapping("/users")
     @PreAuthorize("hasRole('ADMIN') or hasRole('DEPT_ADMIN')")
     public UserService.UserSummary createUser(@RequestBody CreateUserRequest request) {
+        request = RequestValidation.requireBody(request);
         UserPrincipal caller = DepartmentScope.requireCurrentUser();
         String department = request.getDepartment();
         if (caller.isDeptAdmin()) {
@@ -75,6 +77,7 @@ public class AdminController {
     @PutMapping("/users/{username}")
     @PreAuthorize("hasRole('ADMIN')")
     public UserService.UserSummary updateUser(@PathVariable String username, @RequestBody UpdateUserRequest request) {
+        request = RequestValidation.requireBody(request);
         UserPrincipal caller = DepartmentScope.requireCurrentUser();
         UserService.UserSummary updated = userService.updateUser(username, request.getRole(), request.getDepartment());
         refreshTokenService.revokeAllForUser(username);

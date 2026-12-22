@@ -31,6 +31,16 @@ public interface IngestJobStore {
 
     void updateStatus(UUID id, String status, Integer chunks, String error);
 
+    /** 带租约令牌更新状态，生产实现必须拒绝过期 worker 覆盖新 worker。 */
+    default void updateStatus(UUID id, String status, Integer chunks, String error, String leaseToken) {
+        updateStatus(id, status, chunks, error);
+    }
+
+    /** 续期当前 worker 的租约。 */
+    default boolean renewLease(UUID id, String leaseToken, long leaseSeconds) {
+        return true;
+    }
+
     default boolean claim(UUID id, String owner, long leaseSeconds) {
         return true;
     }

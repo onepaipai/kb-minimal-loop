@@ -100,7 +100,11 @@ public class ExportService {
         if (value == null) {
             return "";
         }
-        return value.replace("\"", "\"\"");
+        String safeValue = value;
+        if (!safeValue.isEmpty() && "=+-@".indexOf(safeValue.charAt(0)) >= 0) {
+            safeValue = "'" + safeValue;
+        }
+        return safeValue.replace("\"", "\"\"");
     }
 
     private static String toMarkdown(List<List<String>> table) {

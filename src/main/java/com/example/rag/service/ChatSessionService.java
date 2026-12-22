@@ -2,6 +2,7 @@ package com.example.rag.service;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.example.rag.dto.ReferenceHit;
@@ -39,6 +40,9 @@ public class ChatSessionService {
     /** 消息回放条目：id 供收藏/删除，user / assistant，assistant 带 refs（引用命中，JSONB 存回）。 */
     public record MessageItem(String id, String role, String content, List<ReferenceHit> refs,
                               boolean starred, OffsetDateTime createdAt) {
+    }
+
+    public record FeedbackMessage(String question, String answer) {
     }
 
     /** 收藏条目：一条助手回答及其所属会话、来源问题。 */
@@ -111,6 +115,21 @@ public class ChatSessionService {
                 username, sessionId.trim());
         java.util.Collections.reverse(messages);
         return messages;
+    }
+
+    /** 按消息 ID 取服务端保存的问答原文，反馈接口用它替代客户端提交的文本。 */
+    public Optional<FeedbackMessage> findFeedbackMessage(String username, UUID messageId) {
+        List<FeedbackMessage> rows = jdbcTemplate.query(
+                "SELECT a.content AS answer, (SELECT q.content FROM chat_message q "
+                        + "WHERE q.username = a.username AND q.session_id = a.session_id AND q.role = 'user' "
+                        + "AND q.created_at <= a.created_at ORDER BY q.created_at DESC LIMIT 1) AS question "
+                        + "FROM chat_message a WHERE a.id = ? AND a.username = ? AND a.role = 'assistant'",
+                (rs, rowNum) -> new FeedbackMessage(rs.getString("question"), rs.getString("answer")),
+                messageId, username);
+        if (rows.isEmpty() || rows.get(0).question() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(rows.get(0));
     }
 
     /** 删除单条消息：按 username + id 隔离，删自己的；返回是否确有删除。 */

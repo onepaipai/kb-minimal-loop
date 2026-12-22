@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.example.rag.common.Codes;
+import com.example.rag.common.RequestValidation;
 import com.example.rag.common.Visibility;
 import com.example.rag.dto.DocumentBatchDeleteRequest;
 import com.example.rag.dto.DocumentBatchReviewRequest;
@@ -37,6 +38,7 @@ public class DocumentBatchController {
     /** 批量删文档：任一越权整体 403，再逐条删。 */
     @PostMapping("/document/batch-delete")
     public Map<String, Object> batchDelete(@RequestBody DocumentBatchDeleteRequest request) {
+        request = RequestValidation.requireBody(request);
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         List<String> sources = requireSources(request.getSources());
         for (String source : sources) {
@@ -48,6 +50,7 @@ public class DocumentBatchController {
     /** 批量恢复回收站文档：任一越权或不存在整体拒绝，再逐条恢复。 */
     @PostMapping("/document/batch-restore")
     public Map<String, Object> batchRestore(@RequestBody DocumentBatchDeleteRequest request) {
+        request = RequestValidation.requireBody(request);
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         List<String> sources = requireSources(request.getSources());
         for (String source : sources) {
@@ -59,6 +62,7 @@ public class DocumentBatchController {
     /** 批量永久删除回收站文档：仅管理员可执行。 */
     @PostMapping("/document/batch-permanent-delete")
     public Map<String, Object> batchPermanentDelete(@RequestBody DocumentBatchDeleteRequest request) {
+        request = RequestValidation.requireBody(request);
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         if (!user.isAdmin()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只有管理员可以永久删除文档");
@@ -93,6 +97,7 @@ public class DocumentBatchController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "visibility 不能为空");
         }
         String visibility = Visibility.normalize(request.getVisibility());
+        DepartmentScope.checkUploadVisibility(user, visibility);
         List<String> sources = requireSources(request.getSources());
         for (String source : sources) {
             DepartmentScope.requireCanApprove(user, requireCandidateVisibility(source));

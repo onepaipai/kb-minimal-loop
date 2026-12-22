@@ -175,6 +175,9 @@ function messageElement(message) {
     if (message.messageId) {
         wrap.dataset.messageId = message.messageId;
     }
+    if (message.feedbackToken) {
+        wrap.dataset.feedbackToken = message.feedbackToken;
+    }
 
     const bubble = document.createElement('div');
     bubble.className = 'msg-bubble';
@@ -355,7 +358,16 @@ async function submitFeedback(wrap, button, helpful) {
     }
     const answer = plainAnswerText(wrap);
     try {
-        await api('/api/feedback', { method: 'POST', body: { question, answer, helpful } });
+        await api('/api/feedback', {
+            method: 'POST',
+            body: {
+                question,
+                answer,
+                helpful,
+                feedbackToken: wrap.dataset.feedbackToken || null,
+                messageId: wrap.dataset.messageId || null,
+            },
+        });
         wrap.querySelectorAll('.msg-actions .fb-btn').forEach((b) => { b.disabled = true; });
         button.classList.add('picked');
         showSuccess('已记录反馈');
@@ -494,6 +506,7 @@ async function askOnce(request, bubble) {
         textEl.classList.remove('typing');
         textEl.textContent = response.answer;
         renderHitsInto(bubble.querySelector('.hits') || appendHitsContainer(bubble), response.hits);
+        bubble.closest('.msg').dataset.feedbackToken = response.feedbackToken || '';
         scrollMessagesToBottom();
         return response;
     } catch (e) {
@@ -544,6 +557,7 @@ async function askStream(request, bubble, signal) {
     let buffer = '';
     let answer = '';
     let hits = [];
+    let feedbackToken = null;
     let firstToken = false;
     let scrollQueued = false;
     const queueScroll = () => {
@@ -596,6 +610,8 @@ async function askStream(request, bubble, signal) {
                     textEl.classList.remove('typing');
                     textEl.textContent = data;
                     queueScroll();
+                } else if (event === 'feedback') {
+                    feedbackToken = data;
                 } else if (event === 'error') {
                     throw new Error(data || '流式回答失败');
                 }
@@ -609,7 +625,7 @@ async function askStream(request, bubble, signal) {
             if (!firstToken) {
                 textEl.textContent = '已停止生成';
             }
-            return { answer, hits, stopped: true };
+            return { answer, hits, feedbackToken, stopped: true };
         }
         throw e;
     } finally {
@@ -623,5 +639,5 @@ async function askStream(request, bubble, signal) {
         textEl.classList.remove('typing');
         textEl.textContent = answer;
     }
-    return { answer, hits, stopped: false };
+    return { answer, hits, feedbackToken, stopped: false };
 }

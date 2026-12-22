@@ -44,12 +44,13 @@ ALTER TABLE document_version ADD COLUMN IF NOT EXISTS deleted_prev_status TEXT N
 CREATE INDEX IF NOT EXISTS document_deleted_idx ON document (deleted_at) WHERE deleted_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS chat_memory (id TEXT PRIMARY KEY, messages JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
-CREATE TABLE IF NOT EXISTS app_user (id UUID PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL, department TEXT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS app_user (id UUID PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL, department TEXT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), token_version INTEGER NOT NULL DEFAULT 0);
 -- 登录加固字段：TOTP 双因素、失败次数与锁定时间（老库启动时自动补列）
 ALTER TABLE app_user ADD COLUMN IF NOT EXISTS totp_secret TEXT NULL;
 ALTER TABLE app_user ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE app_user ADD COLUMN IF NOT EXISTS failed_attempts INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE app_user ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ NULL;
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
 -- 部门注册表：代号主键，parent_code 搭组织架构树；上传时用到未登记的代号自动建一条（name 默认为代号）
 CREATE TABLE IF NOT EXISTS department (code TEXT PRIMARY KEY, name TEXT NOT NULL, parent_code TEXT NULL REFERENCES department(code), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 -- 审计日志：谁、在什么时候、对什么做了什么；只增不改
@@ -73,13 +74,14 @@ CREATE TABLE IF NOT EXISTS oidc_code (code_hash TEXT PRIMARY KEY, username TEXT 
 CREATE TABLE IF NOT EXISTS ingest_job (id UUID PRIMARY KEY, source TEXT NOT NULL, username TEXT NOT NULL,
     visibility TEXT NOT NULL, status TEXT NOT NULL, chunks INTEGER NOT NULL DEFAULT 0, error TEXT NULL,
     is_java BOOLEAN NOT NULL DEFAULT FALSE, target_status TEXT NOT NULL DEFAULT 'pending', payload BYTEA NULL,
-    attempt_count INTEGER NOT NULL DEFAULT 0, lease_owner TEXT NULL, lease_until TIMESTAMPTZ NULL,
+    attempt_count INTEGER NOT NULL DEFAULT 0, lease_owner TEXT NULL, lease_token TEXT NULL, lease_until TIMESTAMPTZ NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 ALTER TABLE ingest_job ADD COLUMN IF NOT EXISTS is_java BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE ingest_job ADD COLUMN IF NOT EXISTS target_status TEXT NOT NULL DEFAULT 'pending';
 ALTER TABLE ingest_job ADD COLUMN IF NOT EXISTS payload BYTEA NULL;
 ALTER TABLE ingest_job ADD COLUMN IF NOT EXISTS attempt_count INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE ingest_job ADD COLUMN IF NOT EXISTS lease_owner TEXT NULL;
+ALTER TABLE ingest_job ADD COLUMN IF NOT EXISTS lease_token TEXT NULL;
 ALTER TABLE ingest_job ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ NULL;
 CREATE INDEX IF NOT EXISTS ingest_job_username_idx ON ingest_job (username, created_at DESC);
 CREATE INDEX IF NOT EXISTS ingest_job_claim_idx ON ingest_job (status, lease_until, created_at);

@@ -23,6 +23,13 @@ public final class RequestValidation {
     private RequestValidation() {
     }
 
+    public static <T> T requireBody(T request) {
+        if (request == null) {
+            throw badRequest("请求体不能为空");
+        }
+        return request;
+    }
+
     public static void validateAsk(AskRequest request) {
         if (request == null || request.getQuestion() == null || request.getQuestion().isBlank()) {
             throw badRequest("question 不能为空");

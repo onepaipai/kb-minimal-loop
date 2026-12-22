@@ -33,6 +33,7 @@ public class AskController {
     private static final long SSE_TIMEOUT_MILLIS = 120_000L;
     private static final String EVENT_SOURCES = "sources";
     private static final String EVENT_TOKEN = "token";
+    private static final String EVENT_FEEDBACK = "feedback";
     private static final String EVENT_DONE = "done";
 
     private final RagService ragService;
@@ -99,6 +100,11 @@ public class AskController {
             @Override
             public void onFinalAnswer(String answer) {
                 sendEvent(emitter, "final", answer);
+            }
+
+            @Override
+            public void onFeedbackToken(String token) {
+                sendEvent(emitter, EVENT_FEEDBACK, token);
             }
 
             @Override

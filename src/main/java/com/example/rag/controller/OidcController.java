@@ -1,6 +1,7 @@
 package com.example.rag.controller;
 
 import com.example.rag.common.Codes;
+import com.example.rag.common.RequestValidation;
 import com.example.rag.dto.LoginResponse;
 import com.example.rag.dto.OidcCodeRequest;
 import com.example.rag.dto.OidcStatusResponse;
@@ -50,11 +51,12 @@ public class OidcController {
     /** 凭回调发来的一次性码换一对 Token；码不存在、已用、过期都报 401。 */
     @PostMapping("/exchange")
     public LoginResponse exchange(@RequestBody OidcCodeRequest request) {
+        request = RequestValidation.requireBody(request);
         String username = oidcCodeService.consume(request.getCode())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "登录码无效或已过期"));
         UserService.UserRow user = userService.findByUsername(username)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "用户不存在"));
-        UserPrincipal principal = new UserPrincipal(user.username(), user.role(), user.department());
+        UserPrincipal principal = new UserPrincipal(user.username(), user.role(), user.department(), user.tokenVersion());
         auditService.record(username, Codes.AUDIT_OIDC_LOGIN, username, "role=" + user.role());
         return new LoginResponse(jwtService.createToken(principal), principal.username(), principal.role(),
                 principal.department(), jwtService.validitySeconds(), refreshTokenService.issue(username));

@@ -354,8 +354,16 @@ public class DocumentVersionRepository {
         }
         sql.append("dv.lifecycle_state <> 'FAILED'");
         if (status != null && !status.isBlank()) {
-            sql.append(" AND dv.status = ?");
-            params.add(status.trim().toLowerCase());
+            String cleanStatus = status.trim().toLowerCase();
+            if (!includePending && !"approved".equals(cleanStatus)) {
+                sql.append(" AND 1 = 0");
+            } else {
+                sql.append(" AND dv.status = ?");
+                params.add(cleanStatus);
+                if (!includePending) {
+                    sql.append(" AND dv.lifecycle_state = 'CURRENT'");
+                }
+            }
         } else if (!includePending) {
             sql.append(" AND dv.lifecycle_state = 'CURRENT' AND dv.status = 'approved'");
         } else {

@@ -11,6 +11,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import com.example.rag.common.Codes;
 import com.example.rag.common.Visibility;
 import com.example.rag.dto.AskRequest;
+import com.example.rag.security.JwtService;
 import com.example.rag.dto.AskResponse;
 import com.example.rag.dto.ReferenceHit;
 import dev.langchain4j.data.embedding.Embedding;
@@ -76,12 +77,14 @@ public class RagService {
     private final QuestionMissService questionMissService;
     private final ChatSessionService chatSessionService;
     private final QueryEmbeddingCache queryEmbeddingCache;
+    private final JwtService jwtService;
     private final ConcurrentHashMap<String, ReentrantLock> sessionLocks = new ConcurrentHashMap<>();
 
     public RagService(EmbeddingModel embeddingModel, EmbeddingStore<TextSegment> embeddingStore,
                       ChatModel chatModel, StreamingChatModel streamingChatModel, ChatMemoryStore chatMemoryStore,
                       HybridSearchService hybridSearchService, FaqService faqService,
-                      QuestionMissService questionMissService, ChatSessionService chatSessionService) {
+                      QuestionMissService questionMissService, ChatSessionService chatSessionService,
+                      JwtService jwtService) {
         this.embeddingStore = embeddingStore;
         this.chatModel = chatModel;
         this.streamingChatModel = streamingChatModel;
@@ -91,6 +94,7 @@ public class RagService {
         this.questionMissService = questionMissService;
         this.chatSessionService = chatSessionService;
         this.queryEmbeddingCache = new QueryEmbeddingCache(embeddingModel);
+        this.jwtService = jwtService;
     }
 
     /** 流式问答的事件回调：Controller 接到 SseEmitter 上，顺序为 sources → token* → done / onError。 */
@@ -98,6 +102,7 @@ public class RagService {
         void onSources(List<ReferenceHit> hits);
         void onToken(String token);
         void onFinalAnswer(String answer);
+        void onFeedbackToken(String token);
         void onComplete();
         void onError(Throwable error);
     }
@@ -139,6 +144,7 @@ public class RagService {
 
         AskResponse response = new AskResponse();
         response.setAnswer(answer);
+        response.setFeedbackToken(jwtService.createFeedbackToken(scope.username(), request.getQuestion(), answer));
         response.setSources(prepared.sources());
         response.setHits(prepared.hits());
         return response;
@@ -224,6 +230,7 @@ public class RagService {
                     return;
                 }
                 listener.onFinalAnswer(finalAnswer);
+                listener.onFeedbackToken(jwtService.createFeedbackToken(scope.username(), request.getQuestion(), finalAnswer));
                 saveMemory(prepared, request.getQuestion(), finalAnswer);
                 recordMissIfNeeded(finalAnswer, scope, request.getQuestion());
                 chatSessionService.completeAnswer(scope.username(), request.getSessionId(),
@@ -357,6 +364,7 @@ public class RagService {
                                   StreamListener listener, Runnable release) {
         listener.onToken(answer);
         listener.onFinalAnswer(answer);
+        listener.onFeedbackToken(jwtService.createFeedbackToken(scope.username(), request.getQuestion(), answer));
         saveMemory(prepared, request.getQuestion(), answer);
         recordMissIfNeeded(answer, scope, request.getQuestion());
         chatSessionService.completeAnswer(scope.username(), request.getSessionId(), answer, prepared.hits());

@@ -7,7 +7,10 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.rag.security.JwtService;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 
 /** 问答反馈：用户对回答点好评/差评，管理员看好评率；问答原文截断存，避免表过大。 */
@@ -17,17 +20,35 @@ public class FeedbackService {
     private static final int MAX_TEXT_LENGTH = 500;
 
     private final JdbcTemplate jdbcTemplate;
+    private final JwtService jwtService;
+    private final ChatSessionService chatSessionService;
 
-    public FeedbackService(JdbcTemplate jdbcTemplate) {
+    public FeedbackService(JdbcTemplate jdbcTemplate, JwtService jwtService, ChatSessionService chatSessionService) {
         this.jdbcTemplate = jdbcTemplate;
+        this.jwtService = jwtService;
+        this.chatSessionService = chatSessionService;
     }
 
     public record FeedbackStats(long total, long helpful, double helpfulRate) {
     }
 
-    public void submit(String username, String question, String answer, boolean helpful) {
-        String storedQuestion = truncate(question);
-        String storedAnswer = truncate(answer);
+    public void submit(String username, String question, String answer, boolean helpful,
+                       String feedbackToken, UUID messageId) {
+        String storedQuestion;
+        String storedAnswer;
+        if (messageId != null) {
+            ChatSessionService.FeedbackMessage message = chatSessionService.findFeedbackMessage(username, messageId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "问答消息不存在"));
+            storedQuestion = truncate(message.question());
+            storedAnswer = truncate(message.answer());
+        } else {
+            if (feedbackToken == null || feedbackToken.isBlank()
+                    || !jwtService.verifyFeedbackToken(feedbackToken, username, question, answer)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "反馈必须来自本次问答");
+            }
+            storedQuestion = truncate(question);
+            storedAnswer = truncate(answer);
+        }
         String key = feedbackKey(username, storedQuestion, storedAnswer);
         jdbcTemplate.update("INSERT INTO feedback(id, username, question, answer, helpful, feedback_key) "
                         + "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (feedback_key) DO UPDATE SET helpful = EXCLUDED.helpful, "

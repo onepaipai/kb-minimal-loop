@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.example.rag.common.Codes;
+import com.example.rag.common.RequestValidation;
 import com.example.rag.dto.ApiKeyCreateRequest;
 import com.example.rag.security.DepartmentScope;
 import com.example.rag.security.UserPrincipal;
@@ -38,6 +39,7 @@ public class ApiKeyController {
     /** 建 Key：名字 1-64 字；scope 不传默认 all；expiresInDays 不传表示永不过期；返回的 key 明文只出现这一次，前端展示后即丢。 */
     @PostMapping
     public Map<String, Object> create(@RequestBody ApiKeyCreateRequest request) {
+        request = RequestValidation.requireBody(request);
         String name = "";
         if (request.name() != null) {
             name = request.name().trim();

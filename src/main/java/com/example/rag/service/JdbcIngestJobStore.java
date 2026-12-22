@@ -71,10 +71,17 @@ public class JdbcIngestJobStore implements IngestJobStore {
     @Override
     public boolean claim(UUID id, String owner, long leaseSeconds) {
         return jdbcTemplate.update("UPDATE ingest_job SET status = 'RUNNING', lease_owner = ?, "
-                        + "lease_until = now() + (?::text || ' seconds')::interval, "
+                        + "lease_token = ?, lease_until = now() + (?::text || ' seconds')::interval, "
                         + "attempt_count = attempt_count + 1, updated_at = now() WHERE id = ? "
                         + "AND payload IS NOT NULL AND (status = 'PENDING' OR "
-                        + "(status = 'RUNNING' AND lease_until < now()))", owner, leaseSeconds, id) > 0;
+                        + "(status = 'RUNNING' AND lease_until < now()))", owner, owner, leaseSeconds, id) > 0;
+    }
+
+    @Override
+    public boolean renewLease(UUID id, String leaseToken, long leaseSeconds) {
+        return jdbcTemplate.update("UPDATE ingest_job SET lease_until = now() + (?::text || ' seconds')::interval, "
+                        + "updated_at = now() WHERE id = ? AND status = 'RUNNING' AND lease_token = ?",
+                leaseSeconds, id, leaseToken) > 0;
     }
 
     @Override
@@ -88,8 +95,16 @@ public class JdbcIngestJobStore implements IngestJobStore {
     @Override
     public void updateStatus(UUID id, String status, Integer chunks, String error) {
         jdbcTemplate.update("UPDATE ingest_job SET status = ?, chunks = COALESCE(?, chunks), error = ?, "
-                        + "lease_owner = NULL, lease_until = NULL, updated_at = now() WHERE id = ?",
+                        + "lease_owner = NULL, lease_token = NULL, lease_until = NULL, updated_at = now() WHERE id = ?",
                 status, chunks, error, id);
+    }
+
+    @Override
+    public void updateStatus(UUID id, String status, Integer chunks, String error, String leaseToken) {
+        jdbcTemplate.update("UPDATE ingest_job SET status = ?, chunks = COALESCE(?, chunks), error = ?, "
+                        + "lease_owner = NULL, lease_token = NULL, lease_until = NULL, updated_at = now() "
+                        + "WHERE id = ? AND status = 'RUNNING' AND lease_token = ?",
+                status, chunks, error, id, leaseToken);
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.example.rag.security;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -35,6 +36,17 @@ public class JdbcOidcCodeStore implements OidcCodeStore {
         } catch (EmptyResultDataAccessException e) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public Optional<OidcCodeRow> consume(String codeHash, Instant now) {
+        List<OidcCodeRow> rows = jdbcTemplate.query(
+                "UPDATE oidc_code SET used = TRUE WHERE code_hash = ? AND used = FALSE AND expires_at > ? "
+                        + "RETURNING code_hash, username, expires_at, used",
+                (rs, rowNum) -> new OidcCodeRow(rs.getString("code_hash"), rs.getString("username"),
+                        rs.getTimestamp("expires_at").toInstant(), rs.getBoolean("used")),
+                codeHash, java.sql.Timestamp.from(now));
+        return rows.stream().findFirst();
     }
 
     @Override

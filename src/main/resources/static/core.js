@@ -133,9 +133,14 @@ function saveSession(login) {
 function logout(message, clearChat = false) {
     const refreshToken = localStorage.getItem(REFRESH_KEY);
     if (refreshToken) {
+        const accessToken = localStorage.getItem(TOKEN_KEY);
+        const headers = { 'Content-Type': 'application/json' };
+        if (accessToken) {
+            headers.Authorization = 'Bearer ' + accessToken;
+        }
         fetch('/api/auth/logout', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify({ refreshToken }),
         }).catch(() => {});
     }

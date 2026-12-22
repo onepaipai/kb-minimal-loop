@@ -69,12 +69,15 @@ public class KnowledgeEntryController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "status 只允许 pending、approved、rejected");
         }
         UserPrincipal user = DepartmentScope.currentUser();
+        boolean includePending = user != null && (user.isAdmin() || user.isDeptAdmin());
+        if (!includePending && status != null && !Codes.DOC_APPROVED.equals(status.trim().toLowerCase())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "普通用户只能查看已发布知识条目");
+        }
         String requested = null;
         if (department != null) {
             requested = Visibility.normalize(department);
         }
         String effectiveDepartment = DepartmentScope.managementDepartment(user, requested);
-        boolean includePending = user != null && (user.isAdmin() || user.isDeptAdmin());
         // 非管理视角带上调用者：本人写的待审批条目也能在清单里看到（编辑不至于找不到自己刚写的条目）
         String callerUsername = null;
         if (user != null && !includePending) {
@@ -114,6 +117,7 @@ public class KnowledgeEntryController {
     /** 批量删条目：先统一校验全部权限，任一越权整体 403；逐条删返回成功清单（非原子）。 */
     @PostMapping("/batch-delete")
     public java.util.Map<String, Object> batchDelete(@RequestBody KnowledgeBatchDeleteRequest request) {
+        request = RequestValidation.requireBody(request);
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         List<UUID> ids = RequestValidation.requireIds(request.getIds());
         List<String> deleted = new ArrayList<>();
@@ -123,6 +127,8 @@ public class KnowledgeEntryController {
             for (UUID id : ok) {
                 deleted.add(String.valueOf(id));
             }
+        } catch (ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             for (UUID id : ids) {
                 failed.add(String.valueOf(id) + ": " + e.getMessage());

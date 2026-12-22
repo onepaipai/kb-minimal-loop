@@ -1,7 +1,10 @@
 package com.example.rag.security;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Date;
+import java.util.HexFormat;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -35,6 +38,7 @@ public class JwtService {
                 .subject(user.username())
                 .claim("role", user.role())
                 .claim("department", user.department())
+                .claim("tokenVersion", user.tokenVersion() == null ? 0 : user.tokenVersion())
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + TOKEN_VALIDITY_MILLIS))
                 .signWith(signingKey)
@@ -50,9 +54,47 @@ public class JwtService {
                     .parseSignedClaims(token)
                     .getPayload();
             return new UserPrincipal(claims.getSubject(), claims.get("role", String.class),
-                    claims.get("department", String.class));
+                    claims.get("department", String.class), claims.get("tokenVersion", Integer.class));
         } catch (JwtException | IllegalArgumentException e) {
             return null;
+        }
+    }
+
+    /** 为问答反馈签发短小的服务端凭证，凭证只允许提交同一用户、同一问答内容。 */
+    public String createFeedbackToken(String username, String question, String answer) {
+        Date now = new Date();
+        return Jwts.builder()
+                .subject(username)
+                .claim("feedbackHash", feedbackHash(username, question, answer))
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + 30L * 24 * 60 * 60 * 1000))
+                .signWith(signingKey)
+                .compact();
+    }
+
+    /** 校验反馈凭证，过期、签名错误或问答内容被篡改都返回 false。 */
+    public boolean verifyFeedbackToken(String token, String username, String question, String answer) {
+        try {
+            Claims claims = Jwts.parser().verifyWith(signingKey).build()
+                    .parseSignedClaims(token).getPayload();
+            String actual = claims.get("feedbackHash", String.class);
+            String expected = feedbackHash(username, question, answer);
+            return username.equals(claims.getSubject())
+                    && MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                    actual == null ? new byte[0] : actual.getBytes(StandardCharsets.UTF_8));
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private static String feedbackHash(String username, String question, String answer) {
+        try {
+            String value = String.valueOf(username) + '\0' + String.valueOf(question)
+                    + '\0' + String.valueOf(answer);
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 不可用", e);
         }
     }
 

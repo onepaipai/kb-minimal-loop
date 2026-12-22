@@ -63,12 +63,15 @@ public class DocumentController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "status 只允许 pending、approved、rejected");
         }
         UserPrincipal user = DepartmentScope.currentUser();
+        boolean includePending = user != null && (user.isAdmin() || user.isDeptAdmin());
+        if (!includePending && status != null && !Codes.DOC_APPROVED.equals(status.trim().toLowerCase())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "普通用户只能查看已发布文档");
+        }
         String requested = null;
         if (department != null) {
             requested = Visibility.normalize(department);
         }
         String effectiveDepartment = DepartmentScope.managementDepartment(user, requested);
-        boolean includePending = user != null && (user.isAdmin() || user.isDeptAdmin());
         return documentManageService.listDocuments(effectiveDepartment, page, size, status, includePending);
     }
 

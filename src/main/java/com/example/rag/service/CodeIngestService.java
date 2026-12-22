@@ -52,12 +52,22 @@ public class CodeIngestService {
 
     /** 先解析（语法错直接 400），成功后先入新块再发布（一个事务里改状态并 supersede 旧版），失败时旧版不动。 */
     public IngestResponse ingestJava(MultipartFile file, String visibility, String status) throws IOException {
-        return ingestJavaBytes(file.getBytes(), file.getOriginalFilename(), visibility, status);
+        return ingestJava(file, visibility, status, null);
+    }
+
+    public IngestResponse ingestJava(MultipartFile file, String visibility, String status, String username)
+            throws IOException {
+        return ingestJavaBytes(file.getBytes(), file.getOriginalFilename(), visibility, status, username);
     }
 
     /** 同 ingestJava，但入参是已读进内存的字节数组，供异步入库在后台线程调用。 */
     public IngestResponse ingestJavaBytes(byte[] bytes, String fileName, String visibility, String status)
             throws IOException {
+        return ingestJavaBytes(bytes, fileName, visibility, status, null);
+    }
+
+    public IngestResponse ingestJavaBytes(byte[] bytes, String fileName, String visibility, String status,
+                                          String username) throws IOException {
         String source = new String(bytes, StandardCharsets.UTF_8);
         if (source.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "文件内容为空");
@@ -89,7 +99,7 @@ public class CodeIngestService {
                     visibility, status);
         }
         String batch = UUID.randomUUID().toString();
-        int version = documentManageService.reserveVersion(fileName, batch, fileHash, visibility, status, null);
+        int version = documentManageService.reserveVersion(fileName, batch, fileHash, visibility, status, username);
         try {
             // 新块先以 pending 入库（问答查不到），发布那一步再改状态并 supersede 旧版。
             List<TextSegment> segments = buildSegments(

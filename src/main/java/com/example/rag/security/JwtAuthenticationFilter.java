@@ -2,6 +2,7 @@ package com.example.rag.security;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -34,7 +35,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             UserPrincipal tokenPrincipal = jwtService.parseToken(header.substring(7));
             if (tokenPrincipal != null) {
                 userService.findByUsername(tokenPrincipal.username()).ifPresent(user -> {
-                    UserPrincipal principal = new UserPrincipal(user.username(), user.role(), user.department());
+                    if (!Objects.equals(tokenPrincipal.tokenVersion(), user.tokenVersion())) {
+                        return;
+                    }
+                    UserPrincipal principal = new UserPrincipal(user.username(), user.role(), user.department(),
+                            user.tokenVersion());
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             principal, null, List.of(new SimpleGrantedAuthority("ROLE_" + principal.role())));
                     SecurityContextHolder.getContext().setAuthentication(authentication);

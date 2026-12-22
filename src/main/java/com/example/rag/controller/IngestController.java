@@ -71,9 +71,9 @@ public class IngestController {
         IngestResponse response;
         if (prep.lowerName().endsWith(JAVA_SUFFIX)) {
             // Java 单文件走代码知识库入库（JavaParser 按方法切块）
-            response = codeIngestService.ingestJava(file, prep.visibility(), prep.status());
+            response = codeIngestService.ingestJava(file, prep.visibility(), prep.status(), prep.user().username());
         } else {
-            response = ingestService.ingest(file, prep.visibility(), prep.status());
+            response = ingestService.ingest(file, prep.visibility(), prep.status(), prep.user().username());
         }
         auditService.record(prep.user().username(), Codes.AUDIT_UPLOAD, prep.fileName(),
                 "visibility=" + prep.visibility() + " status=" + prep.status());

@@ -13,6 +13,16 @@ public interface OidcCodeStore {
 
     Optional<OidcCodeRow> find(String codeHash);
 
+    /** 原子消费仍有效的一次性换码；并发请求只能有一个成功。 */
+    default Optional<OidcCodeRow> consume(String codeHash, Instant now) {
+        Optional<OidcCodeRow> row = find(codeHash);
+        if (row.isEmpty() || row.get().used() || !row.get().expiresAt().isAfter(now)) {
+            return Optional.empty();
+        }
+        markUsed(codeHash);
+        return Optional.of(row.get());
+    }
+
     void markUsed(String codeHash);
 
     void deleteExpired();

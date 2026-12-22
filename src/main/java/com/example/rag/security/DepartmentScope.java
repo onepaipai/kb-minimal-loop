@@ -40,6 +40,9 @@ public final class DepartmentScope {
             }
             return user.department();
         }
+        if (user != null && !user.isAdmin() && requested != null && !Visibility.ALL.equals(requested)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无部门用户只能访问全员可见的文档");
+        }
         return requested;
     }
 
@@ -65,13 +68,30 @@ public final class DepartmentScope {
 
     /** 入库的可见性校验：非管理员只能上传全员可见或本部门的文档。 */
     public static void checkUploadVisibility(UserPrincipal user, String visibility) {
-        if (Visibility.ALL.equals(visibility) || user == null || user.isAdmin()) {
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "未登录或登录已过期");
+        }
+        if (Visibility.ALL.equals(visibility) || user.isAdmin()) {
             return;
         }
         if (user.department() != null && visibility.equals(user.department())) {
             return;
         }
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只能上传本部门或全员可见的文档");
+    }
+
+    /** 知识条目修改权限：管理员全局、部门管理员管本部门、作者可以维护自己的条目。 */
+    public static void requireCanModifyEntry(UserPrincipal user, String owner, String visibility) {
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "未登录或登录已过期");
+        }
+        if (user.isAdmin() || user.username().equals(owner)) {
+            return;
+        }
+        if (user.isDeptAdmin() && user.department() != null && user.department().equals(visibility)) {
+            return;
+        }
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权修改该知识条目");
     }
 
     /** 上传权限：普通用户不能上传（只读问答）。 */

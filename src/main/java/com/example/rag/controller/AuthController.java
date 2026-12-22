@@ -3,6 +3,7 @@ package com.example.rag.controller;
 import java.util.Map;
 
 import com.example.rag.common.Codes;
+import com.example.rag.common.RequestValidation;
 import com.example.rag.dto.ChangePasswordRequest;
 import com.example.rag.dto.LoginRequest;
 import com.example.rag.dto.LoginResponse;
@@ -51,6 +52,7 @@ public class AuthController {
     /** 用户名密码校验通过发 Token，有效期 8 小时；同时发 Refresh Token（7 天）。 */
     @PostMapping("/login")
     public LoginResponse login(@RequestBody LoginRequest request) {
+        request = RequestValidation.requireBody(request);
         if (request.getUsername() == null || request.getUsername().isBlank()
                 || request.getPassword() == null || request.getPassword().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "用户名和密码不能为空");
@@ -78,7 +80,7 @@ public class AuthController {
         }
         userService.resetFailedLogin(username);
         auditService.record(username, Codes.AUDIT_LOGIN, null, null);
-        UserPrincipal principal = new UserPrincipal(user.username(), user.role(), user.department());
+        UserPrincipal principal = new UserPrincipal(user.username(), user.role(), user.department(), user.tokenVersion());
         return new LoginResponse(jwtService.createToken(principal), principal.username(),
                 principal.role(), principal.department(), jwtService.validitySeconds(),
                 refreshTokenService.issue(username));
@@ -87,6 +89,7 @@ public class AuthController {
     /** 用 Refresh Token 换一对新 Token（旧 Refresh Token 轮换吊销）；无效或过期 401。 */
     @PostMapping("/refresh")
     public LoginResponse refresh(@RequestBody RefreshTokenRequest request) {
+        request = RequestValidation.requireBody(request);
         if (request.getRefreshToken() == null || request.getRefreshToken().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Refresh Token 不能为空");
         }
@@ -95,7 +98,7 @@ public class AuthController {
         UserService.UserRow user = userService.findByUsername(result.username())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "用户不存在"));
         auditService.record(user.username(), Codes.AUDIT_REFRESH, null, null);
-        UserPrincipal principal = new UserPrincipal(user.username(), user.role(), user.department());
+        UserPrincipal principal = new UserPrincipal(user.username(), user.role(), user.department(), user.tokenVersion());
         return new LoginResponse(jwtService.createToken(principal), principal.username(),
                 principal.role(), principal.department(), jwtService.validitySeconds(), result.refreshToken());
     }
@@ -106,12 +109,17 @@ public class AuthController {
         if (request != null && request.getRefreshToken() != null && !request.getRefreshToken().isBlank()) {
             refreshTokenService.revoke(request.getRefreshToken());
         }
+        UserPrincipal current = DepartmentScope.currentUser();
+        if (current != null) {
+            userService.invalidateAccessTokens(current.username());
+        }
         return Map.of("loggedOut", true);
     }
 
     /** 改自己的密码：原密码不对 401，新密码至少 10 位且含字母和数字；改完吊销该用户全部 Token。 */
     @PostMapping("/change-password")
     public Map<String, Boolean> changePassword(@RequestBody ChangePasswordRequest request) {
+        request = RequestValidation.requireBody(request);
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         userService.changePassword(user.username(), request.getOldPassword(), request.getNewPassword());
         refreshTokenService.revokeAllForUser(user.username());
@@ -131,6 +139,7 @@ public class AuthController {
     /** 验证码通过后启用双因素。 */
     @PostMapping("/totp/enable")
     public Map<String, Boolean> enableTotp(@RequestBody TotpCodeRequest request) {
+        request = RequestValidation.requireBody(request);
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         UserService.UserRow row = userService.findByUsername(user.username())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "用户不存在"));
@@ -144,6 +153,7 @@ public class AuthController {
     /** 密码校验通过后关闭双因素并清掉密钥。 */
     @PostMapping("/totp/disable")
     public Map<String, Boolean> disableTotp(@RequestBody TotpPasswordRequest request) {
+        request = RequestValidation.requireBody(request);
         UserPrincipal user = DepartmentScope.requireCurrentUser();
         UserService.UserRow row = userService.findByUsername(user.username())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "用户不存在"));

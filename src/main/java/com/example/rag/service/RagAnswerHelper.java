@@ -13,7 +13,11 @@ final class RagAnswerHelper {
         java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\\[(\\d+)\\]").matcher(answer);
         StringBuffer result = new StringBuffer();
         while (matcher.find()) {
-            int n = Integer.parseInt(matcher.group(1));
+            String digits = matcher.group(1);
+            int n = -1;
+            if (digits.length() <= 9) {
+                n = Integer.parseInt(digits);
+            }
             String replacement = "";
             if (n >= 1 && n <= hitCount) {
                 replacement = matcher.group(0);
