@@ -203,6 +203,155 @@ body { background: var(--kb-surface-2); }
   .msg-avatar { display: none; }
 }
 
+/* 移动端最终覆盖：放在所有断点之后，避免与 styles.css / Tabler 规则互相覆盖。 */
+@media (max-width: 767px) {
+  .app-shell {
+    height: 100dvh;
+    min-height: 100dvh;
+  }
+  .login-split {
+    min-height: 100dvh;
+  }
+  .main {
+    min-height: 0;
+    padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sidebar {
+    top: 0;
+    left: 0;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    transition: transform .2s ease;
+  }
+  .page-view {
+    padding-bottom: 20px;
+  }
+  .tab-link .kb-icon {
+    margin: 0;
+  }
+  .tab-link.active {
+    color: var(--kb-brand, #206bc4);
+  }
+  .topbar-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #deptBadge {
+    max-width: 84px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #themeBtn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .table-responsive {
+    position: relative;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--kb-border) transparent;
+  }
+  .table-responsive::-webkit-scrollbar {
+    display: block;
+    width: 0;
+    height: 6px;
+  }
+  .table-responsive::-webkit-scrollbar-thumb {
+    background: var(--kb-border);
+    border-radius: 999px;
+  }
+  .manage-inner #docsTable,
+  .manage-inner #trashTable,
+  .manage-inner #approvalTable,
+  .manage-inner #departmentsTable,
+  .manage-inner #auditTable,
+  .manage-inner #usersTable,
+  .manage-inner #entriesTable,
+  .manage-inner #faqTable {
+    min-width: 680px;
+  }
+  .diff-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding: 8px 4px;
+  }
+  .diff-row span {
+    overflow-wrap: anywhere;
+  }
+  .diff-row span + span {
+    padding-top: 6px;
+    border-top: 1px dashed var(--kb-border);
+  }
+  .drawer-header {
+    min-width: 0;
+  }
+  .drawer-title {
+    min-width: 0;
+    flex: 1;
+  }
+  .drawer-header .btn {
+    flex: 0 0 auto;
+  }
+  .chat-view {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .messages {
+    min-height: 0;
+    overscroll-behavior: contain;
+  }
+  .composer {
+    flex: 0 0 auto;
+    margin: 0 8px;
+    padding-bottom: 8px;
+  }
+  .composer-form {
+    align-items: flex-end;
+  }
+  .composer-form textarea {
+    max-height: 120px;
+    overflow-y: auto;
+    scroll-margin-bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 349px) {
+  .stat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) and (max-height: 700px) {
+  .login-brand {
+    padding: 20px 20px 16px;
+  }
+  .login-logo {
+    width: 42px;
+    height: 42px;
+    margin-bottom: 12px;
+  }
+  .login-brand h1 {
+    font-size: 26px;
+    margin-bottom: 4px;
+  }
+  .login-brand-sub {
+    font-size: 14px;
+    margin-bottom: 0;
+  }
+  .login-form-wrap {
+    align-items: flex-start;
+    padding: 12px 16px 16px;
+  }
+  .login-card .card-body {
+    padding: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }

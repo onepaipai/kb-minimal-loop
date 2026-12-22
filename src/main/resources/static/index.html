@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-bs-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#16233a">
 <meta name="description" content="企业知识库管理平台：文档、问答与审批">
 <title>企业知识库</title>
@@ -217,7 +217,7 @@
           </div>
         </details>
         <form id="askForm" class="composer-form">
-          <textarea id="question" class="form-control" rows="2" required placeholder="输入问题，Enter 发送，Shift+Enter 换行"></textarea>
+          <textarea id="question" class="form-control" rows="2" required enterkeyhint="send" placeholder="输入问题，Enter 发送，Shift+Enter 换行"></textarea>
           <button type="submit" class="btn btn-primary">发送</button>
           <button id="stopAskBtn" type="button" class="btn btn-outline-danger" hidden>停止生成</button>
           <button id="searchOnlyBtn" type="button" class="btn btn-outline-secondary">只检索</button>

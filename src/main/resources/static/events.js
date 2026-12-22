@@ -145,6 +145,9 @@ document.querySelectorAll('.sidebar-link, .tab-link').forEach((link) => {
 });
 
 $('question').addEventListener('keydown', (e) => {
+    if (e.isComposing) {
+        return;
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         $('askForm').requestSubmit();
