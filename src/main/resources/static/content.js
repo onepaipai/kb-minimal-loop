@@ -29,8 +29,11 @@ async function loadEntries() {
             checkbox.type = 'checkbox';
             checkbox.className = 'entry-checkbox';
             checkbox.dataset.id = entry.id;
-            checkbox.disabled = !(currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'DEPT_ADMIN'
-                || entry.username === currentUser.username));
+            // 编辑/删除后端有权限校验（管理员全部、部门管理员本部门、本人可改自己的），无权限就不渲染按钮
+            const canManage = currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'DEPT_ADMIN'
+                || entry.username === currentUser.username);
+            checkbox.disabled = !canManage;
+            checkbox.setAttribute('aria-label', '选择「' + entry.title + '」');
             select.appendChild(checkbox);
             const title = document.createElement('td');
             title.textContent = entry.title;
@@ -43,15 +46,12 @@ async function loadEntries() {
             const status = document.createElement('td');
             status.appendChild(statusBadge(entry.status));
             const updated = document.createElement('td');
-            updated.textContent = entry.updatedAt ? entry.updatedAt.slice(0, 19).replace('T', ' ') : '—';
+            updated.textContent = formatTime(entry.updatedAt);
             const action = document.createElement('td');
-            // 编辑/删除后端有权限校验（管理员全部、部门管理员本部门、本人可改自己的），无权限就不渲染按钮
-            const canManage = currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'DEPT_ADMIN'
-                || entry.username === currentUser.username);
             if (canManage) {
                 const edit = document.createElement('button');
                 edit.type = 'button';
-                edit.className = 'btn btn-outline-secondary btn-sm';
+                edit.className = 'btn btn-outline-secondary btn-sm btn-quiet';
                 edit.textContent = '编辑';
                 edit.addEventListener('click', () => editEntry(entry.id));
                 const del = document.createElement('button');
@@ -64,8 +64,9 @@ async function loadEntries() {
             row.append(select, title, category, tags, visibility, status, updated, action);
             tbody.appendChild(row);
         });
+        tableRendered('entriesTable');
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -82,9 +83,11 @@ async function editEntry(id) {
         $('entryContent').value = entry.content || '';
         $('entrySubmitBtn').textContent = '保存修改';
         $('entryCancelEditBtn').hidden = false;
-        showView('entries');
+        // 表单在清单上方，点下面的“编辑”后把视线带回表单
+        $('entryContent').focus({ preventScroll: true });
+        $('entryForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -98,15 +101,21 @@ function resetEntryForm() {
 }
 
 async function deleteEntry(id, title) {
-    if (!window.confirm('确定删除知识条目「' + title + '」吗？它的检索块会一起删除。')) {
+    const ok = await kbAsk({
+        title: '删除知识条目',
+        message: '确定删除「' + title + '」吗？它的检索块会一起删除，且无法恢复。',
+        okText: '删除',
+        danger: true,
+    });
+    if (!ok) {
         return;
     }
     try {
         await api('/api/knowledge/' + id, { method: 'DELETE' });
-        showMessage('已删除「' + title + '」');
+        showSuccess('已删除「' + title + '」');
         loadEntries();
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -127,11 +136,11 @@ $('entryForm').addEventListener('submit', async (e) => {
         } else {
             result = await api('/api/knowledge', { method: 'POST', body });
         }
-        showMessage('「' + result.title + '」已入库，' + result.chunks + ' 块，状态：' + statusText(result.status));
+        showSuccess('「' + result.title + '」已入库，' + result.chunks + ' 块，状态：' + statusText(result.status));
         resetEntryForm();
         loadEntries();
     } catch (err) {
-        showMessage(err.message);
+        showError(err.message);
     }
 });
 
@@ -165,6 +174,7 @@ async function loadFaqs() {
             checkbox.type = 'checkbox';
             checkbox.className = 'faq-checkbox';
             checkbox.dataset.id = faq.id;
+            checkbox.setAttribute('aria-label', '选择「' + faq.question + '」');
             select.appendChild(checkbox);
             const question = document.createElement('td');
             question.textContent = faq.question;
@@ -175,16 +185,16 @@ async function loadFaqs() {
             const status = document.createElement('td');
             status.appendChild(enabledBadge(faq.enabled, '启用中', '已停用'));
             const updated = document.createElement('td');
-            updated.textContent = faq.updatedAt ? faq.updatedAt.slice(0, 19).replace('T', ' ') : '—';
+            updated.textContent = formatTime(faq.updatedAt);
             const action = document.createElement('td');
             const edit = document.createElement('button');
             edit.type = 'button';
-            edit.className = 'btn btn-outline-secondary btn-sm';
+            edit.className = 'btn btn-outline-secondary btn-sm btn-quiet';
             edit.textContent = '编辑';
             edit.addEventListener('click', () => editFaq(faq));
             const toggle = document.createElement('button');
             toggle.type = 'button';
-            toggle.className = 'btn btn-outline-secondary btn-sm ms-1';
+            toggle.className = 'btn btn-outline-secondary btn-sm btn-quiet ms-1';
             if (faq.enabled) {
                 toggle.textContent = '停用';
             } else {
@@ -200,8 +210,9 @@ async function loadFaqs() {
             row.append(select, question, keywords, department, status, updated, action);
             tbody.appendChild(row);
         });
+        tableRendered('faqTable');
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -216,6 +227,9 @@ function editFaq(faq) {
     $('faqSubmitBtn').textContent = '保存修改';
     $('faqCancelEditBtn').hidden = false;
     $('faqEnabledBox').hidden = false;
+    // 表单在清单上方，点下面的“编辑”后把视线带回表单
+    $('faqAnswer').focus({ preventScroll: true });
+    $('faqForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function resetFaqForm() {
@@ -234,31 +248,39 @@ function prefillFaq(question) {
     resetFaqForm();
     $('faqQuestion').value = question;
     showView('faq');
+    $('faqAnswer').focus({ preventScroll: true });
+    $('faqForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 async function toggleFaq(faq) {
     try {
         await api('/api/faq/' + faq.id, { method: 'PUT', body: { enabled: !faq.enabled } });
         if (faq.enabled) {
-            showMessage('「' + faq.question + '」已停用');
+            showSuccess('「' + faq.question + '」已停用');
         } else {
-            showMessage('「' + faq.question + '」已启用');
+            showSuccess('「' + faq.question + '」已启用');
         }
         loadFaqs();
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
 async function deleteFaq(id, question) {
-    if (!window.confirm('确定删除标准答案「' + question + '」吗？')) {
+    const ok = await kbAsk({
+        title: '删除标准答案',
+        message: '确定删除「' + question + '」吗？删除后无法恢复。',
+        okText: '删除',
+        danger: true,
+    });
+    if (!ok) {
         return;
     }
     try {
         await api('/api/faq/' + id, { method: 'DELETE' });
-        showMessage('已删除「' + question + '」');
+        showSuccess('已删除「' + question + '」');
         loadFaqs();
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }

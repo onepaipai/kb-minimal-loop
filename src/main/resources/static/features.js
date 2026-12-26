@@ -28,6 +28,10 @@ async function loadTrend() {
                 rect.setAttribute('height', String(height));
                 rect.setAttribute('fill', item.color);
                 rect.setAttribute('rx', '2');
+                // 鼠标悬停能看到具体数值
+                const tip = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+                tip.textContent = (row.date || '') + ' ' + item.label + '：' + value;
+                rect.appendChild(tip);
                 svg.appendChild(rect);
             });
             const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -39,7 +43,19 @@ async function loadTrend() {
             label.textContent = (row.date || '').slice(5);
             svg.appendChild(label);
         });
-        $('trendLegend').textContent = series.map((item) => item.label).join(' / ') + '（峰值 ' + max + '）';
+        // 图例带色块，一眼能对上柱子
+        const legend = $('trendLegend');
+        legend.textContent = '';
+        series.forEach((item) => {
+            const piece = document.createElement('span');
+            piece.className = 'trend-legend-item';
+            const swatch = document.createElement('span');
+            swatch.className = 'trend-swatch';
+            swatch.style.background = item.color;
+            piece.append(swatch, document.createTextNode(item.label));
+            legend.appendChild(piece);
+        });
+        legend.appendChild(document.createTextNode('峰值 ' + max));
         $('trendEmpty').hidden = true;
     } catch (e) {
         $('trendEmpty').textContent = '趋势加载失败：' + e.message;
@@ -51,28 +67,32 @@ async function loadTrend() {
 async function searchOnly() {
     const question = $('question').value.trim();
     if (!question) {
-        showMessage('请输入要检索的问题');
+        showWarning('请输入要检索的问题');
         return;
     }
     $('question').value = '';
+    resizeQuestionInput();
     const container = $('messages');
     const empty = container.querySelector('.chat-empty');
     if (empty) {
         empty.remove();
     }
+    $('chatView').classList.add('has-messages');
     container.appendChild(messageElement({ role: 'user', text: '仅搜索：' + question }));
-    const resultEl = messageElement({ role: 'assistant', text: '' });
+    const resultEl = messageElement({ role: 'assistant', text: '', search: true });
     container.appendChild(resultEl);
-    scrollMessagesToBottom();
+    const textEl = resultEl.querySelector('.msg-text');
+    textEl.classList.add('typing');
+    textEl.textContent = '检索中…';
+    scrollMessagesToBottom(true);
     try {
         const request = buildAskRequest(question);
         const grouped = await api('/api/search/grouped', { method: 'POST', body: request });
-        const bubble = resultEl.querySelector('.msg-bubble');
-        const textEl = bubble.querySelector('.msg-text');
+        textEl.classList.remove('typing');
+        const hitsBox = resultEl.querySelector('.hits');
         const sources = Object.keys(grouped);
         textEl.textContent = '命中 ' + sources.length + ' 篇文档、'
             + Object.values(grouped).reduce((n, list) => n + list.length, 0) + ' 块（未生成答案）';
-        const container = appendHitsContainer(bubble);
         sources.forEach((source) => {
             const group = document.createElement('details');
             group.className = 'hit-group';
@@ -84,10 +104,14 @@ async function searchOnly() {
             const inner = document.createElement('div');
             renderHitsInto(inner, grouped[source]);
             group.appendChild(inner);
-            container.appendChild(group);
+            hitsBox.appendChild(group);
         });
-        scrollMessagesToBottom();
+        hitsBox.hidden = sources.length === 0;
+        scrollMessagesToBottom(true);
     } catch (e) {
+        textEl.classList.remove('typing');
+        textEl.classList.add('state-error');
+        textEl.textContent = '检索出错了：' + e.message;
         showError(e.message);
     }
 }
@@ -112,7 +136,7 @@ async function downloadDocument(source) {
         link.remove();
         URL.revokeObjectURL(url);
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -141,10 +165,16 @@ function closePreviewDrawer() {
 async function batchDeleteDocuments() {
     const sources = Array.from(document.querySelectorAll('.doc-checkbox:checked')).map((box) => box.dataset.source);
     if (sources.length === 0) {
-        showMessage('请先勾选要删除的文档');
+        showWarning('请先勾选要删除的文档');
         return;
     }
-    if (!window.confirm('确定将勾选的 ' + sources.length + ' 篇文档移入回收站吗？')) {
+    const ok = await kbAsk({
+        title: '批量删除文档',
+        message: '确定将勾选的 ' + sources.length + ' 篇文档移入回收站吗？可随时恢复。',
+        okText: '移入回收站',
+        danger: true,
+    });
+    if (!ok) {
         return;
     }
     try {
@@ -156,7 +186,7 @@ async function batchDeleteDocuments() {
         showMessage(message);
         loadDocuments(docsPage);
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -176,6 +206,7 @@ async function loadTrash(page) {
             checkbox.type = 'checkbox';
             checkbox.className = 'trash-checkbox';
             checkbox.dataset.source = doc.source;
+            checkbox.setAttribute('aria-label', '选择「' + doc.source + '」');
             select.appendChild(checkbox);
             const source = document.createElement('td');
             source.textContent = doc.source;
@@ -188,7 +219,7 @@ async function loadTrash(page) {
             const version = document.createElement('td');
             version.textContent = 'v' + doc.version;
             const deletedAt = document.createElement('td');
-            deletedAt.textContent = doc.deletedAt ? new Date(doc.deletedAt).toLocaleString() : '—';
+            deletedAt.textContent = formatTime(doc.deletedAt);
             const deletedBy = document.createElement('td');
             deletedBy.textContent = doc.deletedBy || '—';
             const action = document.createElement('td');
@@ -213,45 +244,62 @@ async function loadTrash(page) {
         $('trashPageInfo').textContent = '第 ' + (page + 1) + ' / ' + totalPages + ' 页，共 ' + data.total + ' 篇';
         $('prevTrashBtn').disabled = page <= 0;
         $('nextTrashBtn').disabled = (page + 1) * DOCS_PAGE_SIZE >= data.total;
+        tableRendered('trashTable');
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
 async function restoreTrash(source) {
-    if (!window.confirm('确定恢复「' + source + '」吗？')) {
+    const ok = await kbAsk({
+        title: '恢复文档',
+        message: '确定恢复「' + source + '」吗？会还原成删除前的状态。',
+        okText: '恢复',
+    });
+    if (!ok) {
         return;
     }
     try {
         await api('/api/document/restore?source=' + encodeURIComponent(source), { method: 'POST' });
-        showMessage('已恢复「' + source + '」');
+        showSuccess('已恢复「' + source + '」');
         loadTrash(trashPage);
         loadDocuments(0);
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
 async function purgeTrash(source) {
-    if (!window.confirm('永久删除后无法恢复，确定删除「' + source + '」吗？')) {
+    const ok = await kbAsk({
+        title: '永久删除',
+        message: '「' + source + '」永久删除后无法恢复，文档、版本与原件都会被清理。',
+        okText: '永久删除',
+        danger: true,
+    });
+    if (!ok) {
         return;
     }
     try {
         await api('/api/document/permanent?source=' + encodeURIComponent(source), { method: 'DELETE' });
-        showMessage('已永久删除「' + source + '」');
+        showSuccess('已永久删除「' + source + '」');
         loadTrash(trashPage);
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
 async function batchRestoreTrash() {
     const sources = selectedTrashSources();
     if (sources.length === 0) {
-        showMessage('请先勾选要恢复的文档');
+        showWarning('请先勾选要恢复的文档');
         return;
     }
-    if (!window.confirm('确定恢复勾选的 ' + sources.length + ' 篇文档吗？')) {
+    const ok = await kbAsk({
+        title: '批量恢复',
+        message: '确定恢复勾选的 ' + sources.length + ' 篇文档吗？',
+        okText: '恢复',
+    });
+    if (!ok) {
         return;
     }
     await runTrashBatch('/api/document/batch-restore', sources, '恢复', 'restored');
@@ -260,10 +308,16 @@ async function batchRestoreTrash() {
 async function batchPurgeTrash() {
     const sources = selectedTrashSources();
     if (sources.length === 0) {
-        showMessage('请先勾选要永久删除的文档');
+        showWarning('请先勾选要永久删除的文档');
         return;
     }
-    if (!window.confirm('永久删除后无法恢复，确定删除勾选的 ' + sources.length + ' 篇文档吗？')) {
+    const ok = await kbAsk({
+        title: '批量永久删除',
+        message: '勾选的 ' + sources.length + ' 篇文档永久删除后无法恢复，确定继续吗？',
+        okText: '永久删除',
+        danger: true,
+    });
+    if (!ok) {
         return;
     }
     await runTrashBatch('/api/document/batch-permanent-delete', sources, '永久删除', 'deleted');
@@ -280,7 +334,7 @@ async function runTrashBatch(path, sources, action, resultKey) {
         loadTrash(trashPage);
         loadDocuments(0);
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -291,10 +345,16 @@ function selectedTrashSources() {
 /** 批量删除通用流程：勾选校验、确认、提交、结果提示与刷新。 */
 async function runBatchDelete(path, ids, label, refresh) {
     if (ids.length === 0) {
-        showMessage('请先勾选要删除的' + label);
+        showWarning('请先勾选要删除的' + label);
         return;
     }
-    if (!window.confirm('确定删除勾选的 ' + ids.length + ' 项' + label + '吗？')) {
+    const ok = await kbAsk({
+        title: '批量删除' + label,
+        message: '确定删除勾选的 ' + ids.length + ' 项' + label + '吗？删除后无法恢复。',
+        okText: '删除',
+        danger: true,
+    });
+    if (!ok) {
         return;
     }
     try {
@@ -306,11 +366,10 @@ async function runBatchDelete(path, ids, label, refresh) {
         showMessage(message);
         refresh();
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
 function selectedIds(className) {
     return Array.from(document.querySelectorAll('.' + className + ':checked')).map((box) => box.dataset.id);
 }
-

@@ -22,6 +22,7 @@ async function loadDocuments(page) {
             const canManage = currentUser && (currentUser.role === 'ADMIN'
                 || (currentUser.role === 'DEPT_ADMIN' && currentUser.department === doc.visibility));
             checkbox.disabled = !canManage;
+            checkbox.setAttribute('aria-label', '选择「' + doc.source + '」');
             select.appendChild(checkbox);
             const source = document.createElement('td');
             source.textContent = doc.source;
@@ -43,9 +44,10 @@ async function loadDocuments(page) {
                 download.addEventListener('click', () => downloadDocument(doc.source));
                 action.appendChild(download);
             }
+            // 次要操作用无边框的轻按钮，一行里放几个也不显得杂乱
             const preview = document.createElement('button');
             preview.type = 'button';
-            preview.className = 'btn btn-outline-secondary btn-sm ms-1';
+            preview.className = 'btn btn-outline-secondary btn-sm btn-quiet ms-1';
             preview.textContent = '预览';
             preview.addEventListener('click', () => previewDocument(doc.source));
             action.appendChild(preview);
@@ -61,13 +63,13 @@ async function loadDocuments(page) {
             if (canApprove && doc.version > 1) {
                 const rollback = document.createElement('button');
                 rollback.type = 'button';
-                rollback.className = 'btn btn-outline-secondary btn-sm ms-1';
+                rollback.className = 'btn btn-outline-secondary btn-sm btn-quiet ms-1';
                 rollback.textContent = '回滚';
                 rollback.addEventListener('click', () => rollbackDocument(doc.source, doc.version));
                 action.appendChild(rollback);
                 const compare = document.createElement('button');
                 compare.type = 'button';
-                compare.className = 'btn btn-ghost-secondary btn-sm ms-1';
+                compare.className = 'btn btn-outline-secondary btn-sm btn-quiet ms-1';
                 compare.textContent = '版本对比';
                 compare.addEventListener('click', () => openVersionCompare(doc.source, doc.version));
                 action.appendChild(compare);
@@ -79,58 +81,60 @@ async function loadDocuments(page) {
         $('pageInfo').textContent = '第 ' + (page + 1) + ' / ' + totalPages + ' 页，共 ' + data.total + ' 篇';
         $('prevPageBtn').disabled = page <= 0;
         $('nextPageBtn').disabled = (page + 1) * DOCS_PAGE_SIZE >= data.total;
+        tableRendered('docsTable');
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
-
-
-
 async function deleteDocument(source) {
-    if (!window.confirm('确定将「' + source + '」移入回收站吗？')) {
+    const ok = await kbAsk({
+        title: '移入回收站',
+        message: '确定将「' + source + '」移入回收站吗？回收站里的文档不参与问答，可随时恢复。',
+        okText: '移入回收站',
+        danger: true,
+    });
+    if (!ok) {
         return;
     }
     try {
         const result = await api('/api/document?source=' + encodeURIComponent(source), { method: 'DELETE' });
-        showMessage('已移入回收站「' + source + '」，共 ' + result.deletedChunks + ' 块');
+        showSuccess('已移入回收站「' + source + '」，共 ' + result.deletedChunks + ' 块');
         loadDocuments(docsPage);
         if (!$('trashView').hidden) {
             loadTrash(trashPage);
         }
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
-/** 回滚：先取全部版本号，只剩当前版时没得回；让用户在旧版里挑一个，回滚后刷新清单。 */
+/** 回滚：旧版列成下拉让管理员直接选（最近的旧版排在最前），回滚后刷新清单。 */
 async function rollbackDocument(source, currentVersion) {
     try {
         const data = await api('/api/document/versions?source=' + encodeURIComponent(source));
         const oldVersions = (data.versions || []).filter((v) => v < currentVersion);
         if (oldVersions.length === 0) {
-            showMessage('「' + source + '」没有可回滚的旧版');
+            showWarning('「' + source + '」没有可回滚的旧版');
             return;
         }
-        const input = window.prompt('可回滚到：v' + oldVersions.join('、v') + '\n输入版本号：',
-            String(oldVersions[oldVersions.length - 1]));
-        if (input === null) {
-            return;
-        }
-        const version = Number.parseInt(input, 10);
-        if (!oldVersions.includes(version)) {
-            showMessage('版本号不对，只能选 v' + oldVersions.join('、v'));
-            return;
-        }
-        if (!window.confirm('确定把「' + source + '」回滚到 v' + version + ' 吗？当前版将被替换。')) {
+        const options = oldVersions.slice().reverse().map((v) => ({ value: String(v), label: 'v' + v }));
+        const picked = await kbAsk({
+            title: '回滚「' + source + '」',
+            message: '当前是 v' + currentVersion + '，回滚后当前版会被所选的旧版替换。没审批过的旧版回滚后仍是待审批，不会直接发布。',
+            okText: '回滚',
+            danger: true,
+            input: { type: 'select', label: '回滚到哪个版本', value: options[0].value, options },
+        });
+        if (picked === null) {
             return;
         }
         const result = await api('/api/document/rollback?source=' + encodeURIComponent(source)
-            + '&version=' + version, { method: 'POST' });
-        showMessage('已回滚「' + source + '」到 v' + result.version + '，共 ' + result.chunks + ' 块');
+            + '&version=' + picked, { method: 'POST' });
+        showSuccess('已回滚「' + source + '」到 v' + result.version + '，共 ' + result.chunks + ' 块');
         loadDocuments(docsPage);
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -152,6 +156,7 @@ async function loadPending() {
             checkbox.type = 'checkbox';
             checkbox.className = 'approval-checkbox';
             checkbox.dataset.source = doc.source;
+            checkbox.setAttribute('aria-label', '选择「' + doc.source + '」');
             select.appendChild(checkbox);
             const source = document.createElement('td');
             source.textContent = doc.source;
@@ -176,8 +181,9 @@ async function loadPending() {
             row.append(select, source, chunks, visibility, version, action);
             tbody.appendChild(row);
         });
+        tableRendered('approvalTable');
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -185,7 +191,13 @@ async function reviewDocument(source, decision) {
     try {
         let path = '/api/document/' + decision + '?source=' + encodeURIComponent(source);
         if (decision === 'reject') {
-            const reason = window.prompt('请输入驳回理由（可留空）：');
+            const reason = await kbAsk({
+                title: '驳回「' + source + '」',
+                message: '驳回后这篇文档不参与问答，上传人会收到结果通知。',
+                okText: '驳回',
+                danger: true,
+                input: { label: '驳回理由（可留空）' },
+            });
             if (reason === null) {
                 return;
             }
@@ -194,7 +206,11 @@ async function reviewDocument(source, decision) {
             }
         }
         await api(path, { method: 'POST' });
-        showSuccess('「' + source + '」已' + (decision === 'approve' ? '批准发布' : '驳回'));
+        if (decision === 'approve') {
+            showSuccess('「' + source + '」已批准发布');
+        } else {
+            showSuccess('「' + source + '」已驳回');
+        }
         loadPending();
         loadDocuments(docsPage);
     } catch (e) {

@@ -19,12 +19,12 @@ async function loadUsers() {
             const department = document.createElement('td');
             department.textContent = user.department || '—';
             const created = document.createElement('td');
-            created.textContent = user.createdAt ? user.createdAt.slice(0, 19).replace('T', ' ') : '—';
+            created.textContent = formatTime(user.createdAt);
             row.append(name, role, department, created);
             tbody.appendChild(row);
         });
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -57,7 +57,7 @@ async function loadNotifications(page) {
             body.textContent = n.body || '';
             const time = document.createElement('div');
             time.className = 'item-meta';
-            time.textContent = n.createdAt ? n.createdAt.slice(0, 19).replace('T', ' ') : '';
+            time.textContent = n.createdAt ? formatTime(n.createdAt) : '';
             item.append(title, body, time);
             if (!n.read) {
                 item.addEventListener('click', async () => {
@@ -73,17 +73,19 @@ async function loadNotifications(page) {
         $('nextNotifBtn').disabled = (page + 1) * DOCS_PAGE_SIZE >= data.total;
         refreshNotifBadge();
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
-/** 侧栏通知角标：只读未读数，失败时静默（不打扰主流程）。 */
+/** 未读角标：侧栏“通知”和手机底部 Tab 各一个；只读未读数，失败时静默（不打扰主流程）。 */
 async function refreshNotifBadge() {
     try {
         const data = await api('/api/notifications?page=0&size=1');
-        const badge = $('notifBadge');
-        badge.hidden = !data.unread;
-        badge.textContent = data.unread > 99 ? '99+' : String(data.unread);
+        const text = data.unread > 99 ? '99+' : String(data.unread);
+        $('notifBadge').hidden = !data.unread;
+        $('notifBadge').textContent = text;
+        $('tabNotifBadge').hidden = !data.unread;
+        $('tabNotifBadge').textContent = text;
     } catch (e) {
         // 忽略
     }
@@ -108,11 +110,11 @@ async function loadApiKeys() {
             const scope = document.createElement('td');
             scope.appendChild(softBadge(k.scope === 'ask' ? '仅问答' : '全部', k.scope === 'ask' ? 'bg-blue-lt' : 'bg-secondary-lt'));
             const expires = document.createElement('td');
-            expires.textContent = k.expiresAt ? k.expiresAt.slice(0, 19).replace('T', ' ') : '永久';
+            expires.textContent = k.expiresAt ? formatTime(k.expiresAt) : '永久';
             const created = document.createElement('td');
-            created.textContent = k.createdAt ? k.createdAt.slice(0, 19).replace('T', ' ') : '—';
+            created.textContent = formatTime(k.createdAt);
             const lastUsed = document.createElement('td');
-            lastUsed.textContent = k.lastUsedAt ? k.lastUsedAt.slice(0, 19).replace('T', ' ') : '从未使用';
+            lastUsed.textContent = k.lastUsedAt ? formatTime(k.lastUsedAt) : '从未使用';
             const status = document.createElement('td');
             if (k.revoked) {
                 status.appendChild(softBadge('已吊销', 'bg-red-lt'));
@@ -134,20 +136,26 @@ async function loadApiKeys() {
             tbody.appendChild(row);
         });
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
 async function revokeApiKey(id, name) {
-    if (!window.confirm('确定吊销密钥「' + name + '」吗？吊销后用它调接口会报 401。')) {
+    const ok = await kbAsk({
+        title: '吊销密钥',
+        message: '确定吊销密钥「' + name + '」吗？吊销后用它调接口会报 401，且不能恢复。',
+        okText: '吊销',
+        danger: true,
+    });
+    if (!ok) {
         return;
     }
     try {
         await api('/api/admin/api-keys/' + id, { method: 'DELETE' });
-        showMessage('密钥「' + name + '」已吊销');
+        showSuccess('密钥「' + name + '」已吊销');
         loadApiKeys();
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -178,21 +186,36 @@ async function loadDepartments() {
             row.append(code, name, parent, action);
             tbody.appendChild(row);
         });
+        // 部门代号填进各处“可见性/部门”输入框的候选列表：不用手敲代号，也免得敲错凭空建出新部门
+        const options = $('deptOptions');
+        options.textContent = '';
+        departments.forEach((dept) => {
+            const option = document.createElement('option');
+            option.value = dept.code;
+            option.label = dept.name;
+            options.appendChild(option);
+        });
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
 async function deleteDepartment(code) {
-    if (!window.confirm('确定删除部门「' + code + '」吗？（仍有文档在用时删不掉）')) {
+    const ok = await kbAsk({
+        title: '删除部门',
+        message: '确定删除部门「' + code + '」吗？仍有文档挂在这个部门下时删不掉。',
+        okText: '删除',
+        danger: true,
+    });
+    if (!ok) {
         return;
     }
     try {
         await api('/api/admin/departments?code=' + encodeURIComponent(code), { method: 'DELETE' });
-        showMessage('部门已删除');
+        showSuccess('部门已删除');
         loadDepartments();
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -209,11 +232,11 @@ async function loadAuditLogs(page) {
         logs.forEach((entry) => {
             const row = document.createElement('tr');
             const time = document.createElement('td');
-            time.textContent = entry.createdAt ? entry.createdAt.slice(0, 19).replace('T', ' ') : '—';
+            time.textContent = formatTime(entry.createdAt);
             const user = document.createElement('td');
             user.textContent = entry.username;
             const action = document.createElement('td');
-            action.textContent = entry.action;
+            action.appendChild(auditBadge(entry.action));
             const target = document.createElement('td');
             target.textContent = entry.target || '—';
             const detail = document.createElement('td');
@@ -226,7 +249,7 @@ async function loadAuditLogs(page) {
         $('prevAuditBtn').disabled = page <= 0;
         $('nextAuditBtn').disabled = (page + 1) * 20 >= data.total;
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 

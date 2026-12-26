@@ -1,30 +1,111 @@
-/* 新增功能的交互模块：导出、批量审批/改可见性、版本对比、收藏视图、标签筛选、主题切换。
+/* 新增功能的交互模块：统一弹窗、主题切换、导出、批量审批/改可见性、版本对比、收藏视图、标签筛选。
    依赖 core.js 的 api/$/showSuccess/showError/currentUser，documents.js 的 loadDocuments，
    content.js 的 loadFaqs/loadEntries，以及 features.js 的 runBatchDelete/selectedIds/previewDocument。
    在 core.js 与 content.js 之后加载。 */
+
+/* ---------------- 统一弹窗 ---------------- */
+
+let modalResolve = null;
+let modalControl = null;
+
+/** 统一确认/输入弹窗，替代浏览器原生 confirm/prompt（原生弹窗在手机上体验很差，也没法做下拉选择）。
+    options：title、message、okText、danger（确定按钮用红色）、
+    input（可选）：{ label, type: 'text' | 'select', value, options: [{ value, label }] }。
+    带 input 时返回输入值（文本或选项值），取消返回 null；不带 input 时确定返回 true、取消返回 false。 */
+function kbAsk(options) {
+    const dialog = $('kbModal');
+    const config = options.input;
+    $('kbModalTitle').textContent = options.title || '请确认';
+    $('kbModalMessage').textContent = options.message || '';
+    $('kbModalMessage').hidden = !options.message;
+    const input = $('kbModalInput');
+    const select = $('kbModalSelect');
+    $('kbModalField').hidden = !config;
+    input.hidden = true;
+    select.hidden = true;
+    let control = null;
+    if (config) {
+        $('kbModalInputLabel').textContent = config.label || '';
+        if (config.type === 'select') {
+            select.textContent = '';
+            (config.options || []).forEach((option) => {
+                const element = document.createElement('option');
+                element.value = option.value;
+                element.textContent = option.label;
+                select.appendChild(element);
+            });
+            select.value = config.value;
+            select.hidden = false;
+            control = select;
+        } else {
+            input.value = config.value || '';
+            input.hidden = false;
+            control = input;
+        }
+    }
+    const ok = $('kbModalOk');
+    ok.textContent = options.okText || '确定';
+    ok.className = 'btn ' + (options.danger ? 'btn-danger' : 'btn-primary');
+    dialog.returnValue = '';
+    dialog.showModal();
+    // 焦点落在输入框上；纯确认框落在“取消”上，避免手快直接按回车确认危险操作
+    if (control) {
+        control.focus();
+    } else {
+        $('kbModalCancel').focus();
+    }
+    return new Promise((resolve) => {
+        modalResolve = resolve;
+        modalControl = control;
+    });
+}
+
+$('kbModal').addEventListener('close', () => {
+    const resolve = modalResolve;
+    modalResolve = null;
+    if (!resolve) {
+        return;
+    }
+    if ($('kbModal').returnValue === 'ok') {
+        resolve(modalControl ? modalControl.value : true);
+    } else {
+        resolve(modalControl ? null : false);
+    }
+    modalControl = null;
+});
+
+$('kbModalInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        $('kbModal').close('ok');
+    }
+});
 
 /* ---------------- 主题 ---------------- */
 
 /** 明暗主题：Tabler 自带 data-bs-theme 变量，localStorage 记住选择。 */
 function initTheme() {
-    const saved = localStorage.getItem('kb.theme') || 'light';
-    document.documentElement.dataset.bsTheme = saved;
-    syncThemeButton(saved);
+    // 首屏之前 index.html 里的内联脚本已把主题写到 <html>，这里只同步按钮与地址栏配色
+    syncThemeButton(document.documentElement.dataset.bsTheme);
 }
 
 function toggleTheme() {
-    const next = document.documentElement.dataset.bsTheme === 'dark' ? 'light' : 'dark';
+    let next = 'dark';
+    if (document.documentElement.dataset.bsTheme === 'dark') {
+        next = 'light';
+    }
     document.documentElement.dataset.bsTheme = next;
     localStorage.setItem('kb.theme', next);
     syncThemeButton(next);
 }
 
 function syncThemeButton(theme) {
-    const button = $('themeBtn');
-    if (button) {
-        button.textContent = theme === 'dark' ? '浅色模式' : '深色模式';
-        button.setAttribute('aria-label', theme === 'dark' ? '切换到浅色主题' : '切换到深色主题');
-    }
+    const dark = theme === 'dark';
+    const label = dark ? '切换到浅色主题' : '切换到深色主题';
+    $('themeBtn').setAttribute('aria-label', label);
+    $('themeBtn').title = label;
+    // 手机浏览器地址栏跟着主题换色
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#0d1524' : '#16233a');
 }
 
 /* ---------------- 导出 ---------------- */
@@ -54,25 +135,39 @@ async function exportDataset(dataset, format) {
 
 /* ---------------- 批量审批 / 批量改可见性 ---------------- */
 
-/** 审批页勾选多项后批量通过/驳回；驳回时让管理员填理由。 */
+/** 审批页勾选多项后批量通过/驳回；驳回时在同一个弹窗里顺带填理由。 */
 async function batchReview(status) {
     const sources = Array.from(document.querySelectorAll('.approval-checkbox:checked'))
         .map((box) => box.dataset.source);
     if (sources.length === 0) {
-        showError('请先勾选要审批的文档');
+        showWarning('请先勾选要审批的文档');
         return;
     }
+    const approved = status === 'approved';
     let reason = null;
-    if (status === 'rejected') {
-        reason = window.prompt('请输入驳回理由（可留空）：');
-        if (reason === null) {
+    if (approved) {
+        const ok = await kbAsk({
+            title: '批量通过',
+            message: '确定通过勾选的 ' + sources.length + ' 篇文档吗？通过后立即参与问答。',
+            okText: '通过',
+        });
+        if (!ok) {
             return;
         }
+    } else {
+        const input = await kbAsk({
+            title: '批量驳回',
+            message: '将驳回勾选的 ' + sources.length + ' 篇文档，驳回后不参与问答。',
+            okText: '驳回',
+            danger: true,
+            input: { label: '驳回理由（可留空）' },
+        });
+        if (input === null) {
+            return;
+        }
+        reason = input;
     }
-    const label = status === 'approved' ? '通过' : '驳回';
-    if (!window.confirm('确定批量' + label + ' ' + sources.length + ' 篇文档吗？')) {
-        return;
-    }
+    const label = approved ? '通过' : '驳回';
     try {
         const result = await api('/api/document/batch-review', {
             method: 'POST', body: { sources, status, reason },
@@ -81,7 +176,7 @@ async function batchReview(status) {
         if (result.failed.length > 0) {
             message += '，失败 ' + result.failed.length + ' 篇：' + result.failed.join('；');
         }
-        showSuccess(message);
+        showMessage(message);
         loadPending();
         loadDocuments(0);
     } catch (e) {
@@ -95,10 +190,15 @@ async function batchVisibility() {
         .map((box) => box.dataset.source);
     const visibility = $('batchVisibilityInput').value.trim();
     if (sources.length === 0 || !visibility) {
-        showError('请勾选文档并填写目标可见性（all 或部门代号）');
+        showWarning('请勾选文档并填写目标可见性（all 或部门代号）');
         return;
     }
-    if (!window.confirm('确定把 ' + sources.length + ' 篇文档改为「' + visibility + '」吗？')) {
+    const ok = await kbAsk({
+        title: '批量改可见性',
+        message: '确定把勾选的 ' + sources.length + ' 篇文档改为「' + visibility + '」吗？',
+        okText: '修改',
+    });
+    if (!ok) {
         return;
     }
     try {
@@ -151,16 +251,22 @@ async function compareDocumentVersions(source, versionA, versionB) {
     }
 }
 
-/** 版本对比入口：先取版本列表，让管理员选两个版本。 */
+/** 版本对比入口：先取版本列表，让管理员在下拉里选一个旧版与当前版对比。 */
 async function openVersionCompare(source, currentVersion) {
     try {
         const data = await api('/api/document/versions?source=' + encodeURIComponent(source));
         const versions = (data.versions || []).filter((v) => v < currentVersion);
         if (versions.length === 0) {
-            showError('没有可对比的旧版');
+            showWarning('没有可对比的旧版');
             return;
         }
-        const from = window.prompt('对比起始版本（可选：' + versions.join(', ') + '）', String(versions[0]));
+        const options = versions.slice().reverse().map((v) => ({ value: String(v), label: 'v' + v }));
+        const from = await kbAsk({
+            title: '版本对比「' + source + '」',
+            message: '选一个旧版，与当前版 v' + currentVersion + ' 逐行对比。',
+            okText: '开始对比',
+            input: { type: 'select', label: '对比的旧版', value: options[0].value, options },
+        });
         if (from === null) {
             return;
         }
@@ -181,7 +287,7 @@ async function loadStarred() {
         if (items.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'state-empty';
-            empty.textContent = '还没有收藏的回答。';
+            empty.textContent = '还没有收藏的回答。在问答里点 ☆ 可以收藏一条回答。';
             container.appendChild(empty);
             return;
         }
@@ -192,10 +298,14 @@ async function loadStarred() {
             body.className = 'card-body';
             const title = document.createElement('div');
             title.className = 'text-secondary small mb-1';
-            title.textContent = (item.createdAt || '').slice(0, 19).replace('T', ' ');
+            title.textContent = formatTime(item.createdAt);
             const text = document.createElement('div');
-            text.className = 'starred-text';
-            text.textContent = item.content;
+            // 收藏的是回答原文，按和问答里一样的富文本渲染，引用角标也能点开依据
+            text.className = 'msg-text md starred-text';
+            renderRichText(text, item.content, item.refs || [], card, false);
+            const refs = document.createElement('div');
+            refs.className = 'hits';
+            renderHitsInto(refs, item.refs || []);
             const actions = document.createElement('div');
             actions.className = 'mt-2 d-flex gap-2';
             const open = document.createElement('button');
@@ -219,7 +329,7 @@ async function loadStarred() {
                 }
             });
             actions.append(open, unstar);
-            body.append(title, text, actions);
+            body.append(title, text, refs, actions);
             card.appendChild(body);
             container.appendChild(card);
         });

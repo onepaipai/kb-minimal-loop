@@ -27,11 +27,11 @@ $('faqForm').addEventListener('submit', async (e) => {
                 },
             });
         }
-        showMessage('标准答案「' + result.question + '」已保存');
+        showSuccess('标准答案「' + result.question + '」已保存');
         resetFaqForm();
         loadFaqs();
     } catch (err) {
-        showMessage(err.message);
+        showError(err.message);
     }
 });
 
@@ -60,7 +60,7 @@ async function loadMissStats() {
             const count = document.createElement('td');
             count.textContent = stat.count;
             const last = document.createElement('td');
-            last.textContent = stat.lastAskedAt ? stat.lastAskedAt.slice(0, 19).replace('T', ' ') : '—';
+            last.textContent = formatTime(stat.lastAskedAt);
             const action = document.createElement('td');
             const toFaq = document.createElement('button');
             toFaq.type = 'button';
@@ -77,7 +77,7 @@ async function loadMissStats() {
             tbody.appendChild(row);
         });
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
@@ -87,14 +87,48 @@ function prefillEntry(question) {
     $('entryTitle').value = question;
     $('entryContent').value = '待补充：' + question + '\n';
     showView('entries');
+    $('entryContent').focus({ preventScroll: true });
+    $('entryForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 $('refreshMissBtn').addEventListener('click', () => loadMissStats());
+$('missKeyword').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        loadMissStats();
+    }
+});
+
+/* ---------------- 表格勾选联动 ---------------- */
+
+document.addEventListener('change', (event) => {
+    const target = event.target;
+    if (!target.matches('input[type="checkbox"]')) {
+        return;
+    }
+    if (target.classList.contains('select-all')) {
+        // 表头全选：只带动可勾选的行，禁用的行（无权限）不动
+        document.querySelectorAll('.' + target.dataset.rows).forEach((box) => {
+            if (!box.disabled) {
+                box.checked = target.checked;
+            }
+        });
+    } else {
+        const table = target.closest('table');
+        if (table) {
+            syncSelectAll(table.id);
+        }
+    }
+    syncBatchButtons();
+});
 
 /* ---------------- 事件绑定 ---------------- */
 
 $('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const button = e.target.querySelector('button[type="submit"]');
+    button.disabled = true;
+    button.textContent = '登录中…';
     showMessage('');
     try {
         const login = await api('/api/auth/login', {
@@ -105,8 +139,26 @@ $('loginForm').addEventListener('submit', async (e) => {
         saveSession(login);
         showApp();
     } catch (err) {
-        showMessage(err.message);
+        showError(err.message);
+    } finally {
+        button.disabled = false;
+        button.textContent = '登录';
     }
+});
+
+$('loginPasswordToggle').addEventListener('click', () => {
+    const input = $('loginPassword');
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    $('loginPasswordToggle').textContent = show ? '隐藏' : '显示';
+    $('loginPasswordToggle').setAttribute('aria-pressed', String(show));
+    $('loginPasswordToggle').setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+    input.focus();
+});
+
+$('messageClose').addEventListener('click', () => {
+    clearTimeout(messageTimer);
+    $('message').hidden = true;
 });
 
 $('logoutBtn').addEventListener('click', () => logout('', true));
@@ -119,7 +171,11 @@ $('menuBtn').addEventListener('click', () => {
 
 $('quickAskBtn').addEventListener('click', () => showView('chat'));
 $('quickUploadBtn').addEventListener('click', () => showView('manage'));
-$('quickDocsBtn').addEventListener('click', () => showView('manage'));
+// “文档清单”与“上传文档”在同一个视图，这里顺手滚到清单，免得两个按钮点了没区别
+$('quickDocsBtn').addEventListener('click', () => {
+    showView('manage');
+    $('docsCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 
 $('suggestChips').addEventListener('click', (e) => {
     const chip = e.target.closest('button');
@@ -127,22 +183,28 @@ $('suggestChips').addEventListener('click', (e) => {
         return;
     }
     $('question').value = chip.textContent;
+    resizeQuestionInput();
     $('question').focus();
 });
 
-$('newSessionBtn').addEventListener('click', () => {
-    currentSessionId = newSessionId();
-    cachedMessages = [];
-    // 先放一个占位项，首次提问落库后服务端清单里就会出现它
-    cachedSessions.unshift({ id: currentSessionId, title: '新对话', updatedAt: null });
-    renderSessionList();
-    renderMessages();
-    showView('chat');
-});
+$('newSessionBtn').addEventListener('click', startNewSession);
+$('chatNewBtn').addEventListener('click', startNewSession);
 
 document.querySelectorAll('.sidebar-link, .tab-link').forEach((link) => {
     link.addEventListener('click', () => showView(link.dataset.view));
 });
+
+/** 输入框随内容自动长高，最高约 6 行，再往上内部滚动。 */
+function resizeQuestionInput() {
+    const input = $('question');
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 160) + 'px';
+}
+
+$('question').addEventListener('input', resizeQuestionInput);
+// 手机上弹出键盘后底部空间紧张：输入期间收起底部 Tab，把位置让给输入框
+$('question').addEventListener('focus', () => { $('appView').classList.add('keyboard-open'); });
+$('question').addEventListener('blur', () => { $('appView').classList.remove('keyboard-open'); });
 
 $('question').addEventListener('keydown', (e) => {
     if (e.isComposing) {
@@ -164,51 +226,71 @@ $('askForm').addEventListener('submit', async (e) => {
     if (!question) {
         return;
     }
-    const sendBtn = $('askForm').querySelector('button[type="submit"]');
     const controller = new AbortController();
     activeAskController = controller;
     asking = true;
-    sendBtn.disabled = true;
+    // 生成期间“发送”让位给“停止”，两者占同一个位置，输入区不跳动
+    const sendBtn = $('askForm').querySelector('button[type="submit"]');
+    sendBtn.hidden = true;
     $('stopAskBtn').hidden = false;
     showMessage('');
     $('question').value = '';
+    resizeQuestionInput();
     const container = $('messages');
     const empty = container.querySelector('.chat-empty');
     if (empty) {
         empty.remove();
     }
+    $('chatView').classList.add('has-messages');
     const askedSessionId = currentSessionId;
     cachedMessages.push({ role: 'user', text: question });
     container.appendChild(messageElement({ role: 'user', text: question }));
-    const assistantEl = messageElement({ role: 'assistant', text: '', question });
+    const assistantEl = messageElement({ role: 'assistant', text: '', question, live: true });
     container.appendChild(assistantEl);
-    scrollMessagesToBottom();
+    scrollMessagesToBottom(true);
     try {
         const request = buildAskRequest(question);
-        const bubble = assistantEl.querySelector('.msg-bubble');
-        const result = $('askStream').checked
-            ? await askStream(request, bubble, controller.signal)
-            : await askOnce(request, bubble);
+        let result;
+        if ($('askStream').checked) {
+            result = await askStream(request, assistantEl, controller.signal);
+        } else {
+            result = await askOnce(request, assistantEl);
+        }
+        const stick = isStickToBottom();
+        if (result.answer) {
+            finishAnswer(assistantEl, result, !result.stopped);
+        } else {
+            assistantEl.classList.remove('is-streaming');
+            assistantEl.classList.add('answer-unsaved');
+        }
+        if (stick) {
+            scrollMessagesToBottom(true);
+        }
         assistantEl.dataset.feedbackToken = result.feedbackToken || '';
         // 流式期间用户可能已切到别的会话：答案只进发起提问的那个会话的缓存
         if (askedSessionId === currentSessionId && !result.stopped) {
             cachedMessages.push({ role: 'assistant', text: result.answer,
                 hits: result.hits || [], question, feedbackToken: result.feedbackToken || null });
         }
-        // 服务端已落库会话与消息，刷新左侧清单让新会话/新标题出现
+        // 服务端已落库会话与消息：刷新左侧清单让新会话/新标题出现，并把消息 id 补到气泡上
         refreshSessionList();
+        if (!result.stopped && askedSessionId === currentSessionId) {
+            await syncLastMessageId(assistantEl);
+        }
     } catch (err) {
         const textEl = assistantEl.querySelector('.msg-text');
         textEl.classList.remove('typing');
         textEl.classList.add('state-error');
         textEl.textContent = '出错了：' + err.message;
+        assistantEl.classList.remove('is-streaming');
+        assistantEl.classList.add('answer-unsaved');
         showError(err.message);
     } finally {
         asking = false;
         activeAskController = null;
-        sendBtn.disabled = false;
+        sendBtn.hidden = false;
         $('stopAskBtn').hidden = true;
-        scrollMessagesToBottom();
+        scrollMessagesToBottom(false);
     }
 });
 
@@ -220,15 +302,25 @@ $('stopAskBtn').addEventListener('click', () => {
     }
 });
 
+let uploading = false;
+
 $('uploadForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (uploading) {
+        return;
+    }
     const files = Array.from($('uploadFile').files);
     if (files.length === 0) {
         return;
     }
+    uploading = true;
+    const submitBtn = $('uploadSubmitBtn');
+    submitBtn.disabled = true;
+    submitBtn.textContent = '上传中…';
     const listEl = $('uploadList');
     listEl.hidden = false;
     listEl.textContent = '';
+    $('uploadResult').hidden = true;
     const visibility = $('uploadVisibility').value.trim() || 'all';
     let doneCount = 0;
     // 批量上传：逐个提交入库，一个完成再传下一个，避免多文件同时压向量接口
@@ -245,14 +337,20 @@ $('uploadForm').addEventListener('submit', async (e) => {
             const done = await pollIngestJob(job.id);
             if (done.status === 'DONE') {
                 item.textContent = '「' + done.source + '」已入库，' + done.chunks + ' 块，可见性 ' + done.visibility;
+                item.classList.add('upload-ok');
                 doneCount += 1;
             } else {
                 item.textContent = '「' + done.source + '」入库失败：' + (done.error || '未知错误');
+                item.classList.add('upload-fail');
             }
         } catch (err) {
             item.textContent = '「' + file.name + '」失败：' + err.message;
+            item.classList.add('upload-fail');
         }
     }
+    uploading = false;
+    submitBtn.disabled = false;
+    submitBtn.textContent = '上传入库';
     const resultEl = $('uploadResult');
     resultEl.hidden = false;
     resultEl.textContent = '已完成 ' + doneCount + ' / ' + files.length + ' 个文件';
@@ -302,7 +400,7 @@ $('readAllNotifBtn').addEventListener('click', async () => {
         await api('/api/notifications/read-all', { method: 'POST' });
         loadNotifications(notifPage);
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 });
 $('prevNotifBtn').addEventListener('click', () => loadNotifications(Math.max(0, notifPage - 1)));
@@ -320,11 +418,11 @@ $('createDepartmentForm').addEventListener('submit', async (e) => {
             body: { code: $('deptCode').value.trim(), name: $('deptName').value.trim(),
                 parentCode: $('deptParent').value.trim() || null },
         });
-        showMessage('部门已创建');
+        showSuccess('部门已创建');
         e.target.reset();
         loadDepartments();
     } catch (err) {
-        showMessage(err.message);
+        showError(err.message);
     }
 });
 
@@ -335,7 +433,7 @@ $('totpSetupBtn').addEventListener('click', async () => {
         $('totpUrl').textContent = setup.otpauthUrl;
         $('totpSecretBox').hidden = false;
     } catch (err) {
-        showMessage(err.message);
+        showError(err.message);
     }
 });
 
@@ -343,11 +441,11 @@ $('totpEnableForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
         await api('/api/auth/totp/enable', { method: 'POST', body: { code: $('totpCode').value.trim() } });
-        showMessage('双因素已启用，登录时需输入动态验证码');
+        showSuccess('双因素已启用，登录时需输入动态验证码');
         $('totpSecretBox').hidden = true;
         e.target.reset();
     } catch (err) {
-        showMessage(err.message);
+        showError(err.message);
     }
 });
 
@@ -355,10 +453,10 @@ $('totpDisableForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
         await api('/api/auth/totp/disable', { method: 'POST', body: { password: $('totpDisablePassword').value } });
-        showMessage('双因素已关闭');
+        showSuccess('双因素已关闭');
         e.target.reset();
     } catch (err) {
-        showMessage(err.message);
+        showError(err.message);
     }
 });
 
@@ -374,11 +472,11 @@ $('createUserForm').addEventListener('submit', async (e) => {
                 department: $('newDepartment').value.trim() || null,
             },
         });
-        showMessage('用户已创建');
+        showSuccess('用户已创建');
         e.target.reset();
         loadUsers();
     } catch (err) {
-        showMessage(err.message);
+        showError(err.message);
     }
 });
 
@@ -389,10 +487,10 @@ $('changePasswordForm').addEventListener('submit', async (e) => {
             method: 'POST',
             body: { oldPassword: $('oldPassword').value, newPassword: $('newPassword2').value },
         });
-        showMessage('密码已修改');
+        showSuccess('密码已修改');
         e.target.reset();
     } catch (err) {
-        showMessage(err.message);
+        showError(err.message);
     }
 });
 
@@ -435,16 +533,16 @@ $('createApiKeyForm').addEventListener('submit', async (e) => {
         e.target.reset();
         loadApiKeys();
     } catch (err) {
-        showMessage(err.message);
+        showError(err.message);
     }
 });
 
 $('copyApiKeyBtn').addEventListener('click', async () => {
     try {
         await navigator.clipboard.writeText($('newApiKey').textContent);
-        showMessage('密钥已复制');
+        showSuccess('密钥已复制');
     } catch (e) {
-        showMessage('复制失败，请手动选中复制');
+        showError('复制失败，请手动选中复制');
     }
 });
 
@@ -457,6 +555,18 @@ $('copyApiKeyBtn').addEventListener('click', async () => {
             localStorage.removeItem(key);
         }
     });
+    if (window.matchMedia('(max-width: 767px)').matches) {
+        // 手机上没有 Shift+Enter 的讲究，占位文案说短一点
+        $('question').placeholder = '输入问题…';
+        // iOS 弹出软键盘时页面高度不变，按可视区域实时调整外壳高度，输入框才不会被键盘盖住
+        const fitKeyboard = () => {
+            document.documentElement.style.setProperty('--kb-app-height', window.visualViewport.height + 'px');
+        };
+        if (window.visualViewport) {
+            fitKeyboard();
+            window.visualViewport.addEventListener('resize', fitKeyboard);
+        }
+    }
     await handleOidcCallback();
     // OIDC 开了才显示企业登录按钮
     try {

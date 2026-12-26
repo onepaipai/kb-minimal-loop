@@ -1,6 +1,6 @@
 'use strict';
 
-/* 会话与问答：会话列表、消息渲染、流式问答与引用展示。 */
+/* 会话与问答：会话列表、消息渲染（Markdown 子集 + 引用角标）、流式问答与引用展示。 */
 
 /* ---------------- 会话（服务端保存，跨设备同步） ---------------- */
 
@@ -13,11 +13,19 @@ function newSessionId() {
 
 /** 从服务端拉会话清单；当前会话不在清单里时自动切到最近更新的那个。 */
 async function refreshSessionList() {
+    const local = cachedSessions.find((s) => s.id === currentSessionId && s.updatedAt === null);
     try {
         cachedSessions = await api('/api/sessions');
     } catch (e) {
-        showMessage(e.message);
+        // 已退出登录时的报错不必再提示
+        if (localStorage.getItem(TOKEN_KEY)) {
+            showError(e.message);
+        }
         return;
+    }
+    // 还没落库的“新对话”占位保留在清单最前面，否则会被服务端清单冲掉又跳回旧会话
+    if (local && !cachedSessions.some((s) => s.id === local.id)) {
+        cachedSessions.unshift(local);
     }
     const currentExists = cachedSessions.some((s) => s.id === currentSessionId);
     if (cachedSessions.length > 0 && !currentExists && cachedMessages.length === 0 && !asking) {
@@ -42,7 +50,7 @@ async function openSession(sessionId) {
             return;
         }
         cachedMessages = [];
-        showMessage(e.message);
+        showError(e.message);
     }
     if (requestToken !== sessionRequestToken || currentSessionId !== sessionId) {
         return;
@@ -79,12 +87,35 @@ async function switchSession(id) {
     showView('chat');
 }
 
+/** 开一段新对话：先放一个占位项，首次提问落库后服务端清单里就会出现它；重复点不留多个空占位。 */
+function startNewSession() {
+    currentSessionId = newSessionId();
+    cachedMessages = [];
+    cachedSessions = cachedSessions.filter((session) => session.updatedAt !== null);
+    cachedSessions.unshift({ id: currentSessionId, title: '新对话', updatedAt: null });
+    renderSessionList();
+    renderMessages();
+    showView('chat');
+    $('question').focus();
+}
+
 async function deleteSession(id, event) {
     event.stopPropagation();
+    const target = cachedSessions.find((s) => s.id === id);
+    const title = (target && target.title) || '新对话';
+    const ok = await kbAsk({
+        title: '删除会话',
+        message: '确定删除「' + title + '」吗？这段对话的聊天记录会一起删除。',
+        okText: '删除',
+        danger: true,
+    });
+    if (!ok) {
+        return;
+    }
     try {
         await api('/api/sessions/' + encodeURIComponent(id), { method: 'DELETE' });
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
         return;
     }
     cachedSessions = cachedSessions.filter((s) => s.id !== id);
@@ -106,25 +137,32 @@ function renderSessionList() {
     const list = $('sessionList');
     list.textContent = '';
     cachedSessions.forEach((session) => {
+        const title = session.title || '新对话';
         const item = document.createElement('div');
         item.className = 'session-item' + (session.id === currentSessionId ? ' active' : '');
+        item.title = title;
         const check = document.createElement('input');
         check.type = 'checkbox';
-        check.className = 'session-checkbox me-1';
+        check.className = 'session-checkbox';
         check.dataset.id = session.id;
+        check.setAttribute('aria-label', '选择会话「' + title + '」');
         check.addEventListener('click', (e) => e.stopPropagation());
         const open = document.createElement('button');
         open.type = 'button';
         open.className = 'session-title';
-        open.textContent = session.title || '新对话';
+        open.textContent = title;
         open.addEventListener('click', () => switchSession(session.id));
-        const del = document.createElement('span');
+        const del = document.createElement('button');
+        del.type = 'button';
         del.className = 'session-del';
         del.textContent = '×';
+        del.title = '删除会话';
+        del.setAttribute('aria-label', '删除会话「' + title + '」');
         del.addEventListener('click', (e) => deleteSession(session.id, e));
         item.append(check, open, del);
         list.appendChild(item);
     });
+    syncBatchButtons();
 }
 
 /* ---------------- 消息气泡 ---------------- */
@@ -161,13 +199,42 @@ function actionIcon(name, title) {
     return btn;
 }
 
-function scrollMessagesToBottom() {
+/** 用户是否贴着消息底部（距底 120px 以内）。 */
+function isStickToBottom() {
+    const container = $('messages');
+    return container.scrollHeight - container.scrollTop - container.clientHeight <= 120;
+}
+
+/** 定位到最新一条；force 为 false 时只在用户本来就贴着底部才跟随，往上翻历史时不被打断。 */
+function scrollMessagesToBottom(force) {
+    if (!force && !isStickToBottom()) {
+        return;
+    }
     const container = $('messages');
     container.scrollTop = container.scrollHeight;
 }
 
+function emptyStateElement() {
+    const empty = document.createElement('div');
+    empty.className = 'chat-empty';
+    const icon = document.createElement('div');
+    icon.className = 'chat-empty-icon';
+    icon.textContent = '✦';
+    const title = document.createElement('div');
+    title.className = 'chat-empty-title';
+    title.textContent = '有什么想了解的？';
+    const desc = document.createElement('div');
+    desc.className = 'chat-empty-desc';
+    desc.textContent = '在下方输入问题，或点一个常用问题开始。';
+    empty.append(icon, title, desc);
+    return empty;
+}
+
+/** message：role / text 必填；assistant 另可带 hits、question、messageId、starred、feedbackToken；
+    live 表示正在生成（正文稍后由流式过程填入），search 表示“只检索”的结果（不给回答类操作）。 */
 function messageElement(message) {
     const wrap = document.createElement('div');
+    const isAssistant = message.role === 'assistant';
     wrap.className = 'msg msg-' + message.role;
     if (message.question) {
         wrap.dataset.question = message.question;
@@ -183,51 +250,59 @@ function messageElement(message) {
     bubble.className = 'msg-bubble';
     const text = document.createElement('div');
     text.className = 'msg-text';
-    if (message.role === 'assistant') {
-        text.setAttribute('aria-live', 'polite');
-        text.textContent = message.text;
-        const hits = message.hits || [];
-        renderInlineCitations(text, hits);
-    } else {
-        text.textContent = message.text;
-    }
     bubble.appendChild(text);
 
-    if (message.role === 'assistant') {
-        const hits = message.hits || [];
-        if (hits.length > 0) {
-            const refs = document.createElement('div');
-            refs.className = 'hits';
-            renderHitsInto(refs, hits);
-            bubble.appendChild(refs);
-        }
-        const actions = document.createElement('div');
-        actions.className = 'msg-actions';
-        const up = actionIcon('up', '有用');
-        up.classList.add('fb-btn');
-        up.addEventListener('click', () => submitFeedback(wrap, up, true));
-        const down = actionIcon('down', '没用');
-        down.classList.add('fb-btn');
-        down.addEventListener('click', () => submitFeedback(wrap, down, false));
-        const copy = actionIcon('copy', '复制');
-        copy.addEventListener('click', () => copyAnswer(wrap));
-        const retry = actionIcon('retry', '再次提问');
-        retry.addEventListener('click', () => regenerateAnswer(wrap));
-        const star = actionIcon('star', message.starred ? '取消收藏' : '收藏');
-        star.classList.toggle('on', Boolean(message.starred));
-        star.dataset.starred = String(Boolean(message.starred));
-        star.addEventListener('click', () => toggleStar(wrap, star));
-        actions.append(up, down, copy, retry, star);
-        if (currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'DEPT_ADMIN')) {
-            const toFaq = actionIcon('faq', '转标准答案');
-            toFaq.addEventListener('click', () => prefillFaq(wrap.dataset.question || ''));
-            actions.appendChild(toFaq);
-        }
-        bubble.appendChild(actions);
-        wrap.append(avatarElement(), bubble);
-    } else {
+    if (!isAssistant) {
+        text.textContent = message.text;
         wrap.appendChild(bubble);
+        return wrap;
     }
+
+    // 原始回答留在节点上：复制、反馈都用原文（反馈凭证按原问答内容校验，不能传渲染后的文字）
+    wrap.dataset.answer = message.text || '';
+    if (message.live) {
+        wrap.classList.add('is-streaming');
+    }
+    const hits = message.hits || [];
+    if (!message.live) {
+        text.setAttribute('aria-live', 'polite');
+        text.classList.add('md');
+        renderRichText(text, message.text, hits, wrap, false);
+    }
+    const hitsEl = document.createElement('div');
+    hitsEl.className = 'hits';
+    renderHitsInto(hitsEl, hits);
+    bubble.appendChild(hitsEl);
+    if (message.search) {
+        wrap.appendChild(bubble);
+        return wrap;
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'msg-actions';
+    const up = actionIcon('up', '有用');
+    up.classList.add('fb-btn');
+    up.addEventListener('click', () => submitFeedback(wrap, up, true));
+    const down = actionIcon('down', '没用');
+    down.classList.add('fb-btn');
+    down.addEventListener('click', () => submitFeedback(wrap, down, false));
+    const copy = actionIcon('copy', '复制');
+    copy.addEventListener('click', () => copyAnswer(wrap));
+    const retry = actionIcon('retry', '再次提问');
+    retry.addEventListener('click', () => regenerateAnswer(wrap));
+    const star = actionIcon('star', message.starred ? '取消收藏' : '收藏');
+    star.classList.add('star-btn');
+    star.classList.toggle('on', Boolean(message.starred));
+    star.dataset.starred = String(Boolean(message.starred));
+    star.addEventListener('click', () => toggleStar(wrap, star));
+    actions.append(up, down, copy, retry, star);
+    if (currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'DEPT_ADMIN')) {
+        const toFaq = actionIcon('faq', '转标准答案');
+        toFaq.addEventListener('click', () => prefillFaq(wrap.dataset.question || ''));
+        actions.appendChild(toFaq);
+    }
+    bubble.appendChild(actions);
+    wrap.append(avatarElement(), bubble);
     return wrap;
 }
 
@@ -238,78 +313,9 @@ function avatarElement() {
     return avatar;
 }
 
-/** 把答案里的 [n] 渲染成可点击角标，点击展开对应资料。流式过程中保持纯文本，只在完整答案调用。 */
-function renderInlineCitations(textEl, hits) {
-    const answer = textEl.textContent;
-    const pattern = /\[(\d+)\]/g;
-    if (!pattern.test(answer) || !hits || hits.length === 0) {
-        pattern.lastIndex = 0;
-        return;
-    }
-    pattern.lastIndex = 0;
-    const frag = document.createDocumentFragment();
-    let last = 0;
-    let match;
-    while ((match = pattern.exec(answer)) !== null) {
-        if (match.index > last) {
-            frag.appendChild(document.createTextNode(answer.slice(last, match.index)));
-        }
-        const n = Number(match[1]);
-        if (n >= 1 && n <= hits.length) {
-            const cite = document.createElement('button');
-            cite.type = 'button';
-            cite.className = 'cite-ref';
-            cite.textContent = String(n);
-            cite.dataset.index = String(n);
-            cite.title = hits[n - 1].source;
-            cite.addEventListener('click', () => openCitation(wrapOf(textEl), n));
-            frag.appendChild(cite);
-        } else {
-            frag.appendChild(document.createTextNode(match[0]));
-        }
-        last = match.index + match[0].length;
-    }
-    if (last < answer.length) {
-        frag.appendChild(document.createTextNode(answer.slice(last)));
-    }
-    textEl.textContent = '';
-    textEl.appendChild(frag);
-}
-
-function wrapOf(textEl) {
-    return textEl.closest('.msg');
-}
-
-function openCitation(wrap, n) {
-    if (!wrap) {
-        return;
-    }
-    const details = wrap.querySelector('.hits-toggle');
-    if (!details) {
-        return;
-    }
-    details.open = true;
-    const hit = wrap.querySelector('.hit[data-index="' + n + '"]');
-    if (hit) {
-        hit.open = true;
-        hit.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-}
-
-/** 读取答案纯文本（排除角标按钮数字），用于复制与反馈。 */
-function plainAnswerText(wrap) {
-    const textEl = wrap.querySelector('.msg-text');
-    if (!textEl) {
-        return '';
-    }
-    const clone = textEl.cloneNode(true);
-    clone.querySelectorAll('.cite-ref').forEach((el) => el.remove());
-    return clone.textContent;
-}
-
-/** 复制回答到剪贴板；浏览器不支持时降级为提示。 */
+/** 复制回答原文（含引用编号）到剪贴板；浏览器不支持时降级为提示。 */
 async function copyAnswer(wrap) {
-    const text = plainAnswerText(wrap);
+    const text = wrap.dataset.answer || '';
     if (!text) {
         return;
     }
@@ -325,6 +331,10 @@ async function copyAnswer(wrap) {
 function regenerateAnswer(wrap) {
     const question = wrap.dataset.question;
     if (!question) {
+        return;
+    }
+    if (asking) {
+        showWarning('回答还在生成，请等它结束再重问');
         return;
     }
     $('question').value = question;
@@ -350,19 +360,18 @@ async function toggleStar(wrap, button) {
     }
 }
 
-/** 回答反馈：按原问答提交好评/差评，提交后禁用评分两个按钮（转标准答案保留可用）。 */
+/** 回答反馈：优先带服务端消息 id；没有 id 时带原问答文本与反馈凭证。提交后禁用评分两个按钮。 */
 async function submitFeedback(wrap, button, helpful) {
     const question = wrap.dataset.question || '';
     if (!question) {
         return;
     }
-    const answer = plainAnswerText(wrap);
     try {
         await api('/api/feedback', {
             method: 'POST',
             body: {
                 question,
-                answer,
+                answer: wrap.dataset.answer || '',
                 helpful,
                 feedbackToken: wrap.dataset.feedbackToken || null,
                 messageId: wrap.dataset.messageId || null,
@@ -372,22 +381,297 @@ async function submitFeedback(wrap, button, helpful) {
         button.classList.add('picked');
         showSuccess('已记录反馈');
     } catch (e) {
-        showMessage(e.message);
+        showError(e.message);
     }
 }
 
 function renderMessages() {
     const container = $('messages');
     container.textContent = '';
+    $('chatView').classList.toggle('has-messages', cachedMessages.length > 0);
     if (cachedMessages.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'chat-empty';
-        empty.textContent = '在下面输入问题开始对话，回答会带资料来源引用。';
-        container.appendChild(empty);
+        container.appendChild(emptyStateElement());
         return;
     }
     cachedMessages.forEach((m) => container.appendChild(messageElement(m)));
-    scrollMessagesToBottom();
+    scrollMessagesToBottom(true);
+}
+
+/* ---------------- 回答富文本渲染 ----------------
+   模型回答里常带 Markdown（加粗、列表、表格、代码块），按纯文本显示会很难读。
+   这里只实现常见的 Markdown 子集，全程用 DOM 拼节点、不碰 innerHTML，回答里的任何 HTML 都按文字显示。 */
+
+const INLINE_PATTERN = /`([^`\n]+)`|\*\*(?=\S)(.+?\S)\*\*|\[([^\]\n]+)\]\(([^)\s]+)\)|\[(\d+)\]|\*(?=\S)([^*\n]+?\S)\*|~~(?=\S)([^~\n]+?\S)~~/g;
+
+function unescapeText(text) {
+    return text.replace(/\\([\\`*_{}\[\]()#+\-.!|>~])/g, '$1');
+}
+
+/** 行内渲染：行内代码、加粗、斜体、删除线、链接，以及引用角标 [n]（n 在依据范围内才变成可点角标）。 */
+function renderInline(parent, raw, hits, wrap) {
+    let last = 0;
+    for (const match of raw.matchAll(INLINE_PATTERN)) {
+        if (match.index > last) {
+            parent.appendChild(document.createTextNode(unescapeText(raw.slice(last, match.index))));
+        }
+        const token = match[0];
+        if (token.startsWith('`')) {
+            const code = document.createElement('code');
+            code.textContent = match[1];
+            parent.appendChild(code);
+        } else if (token.startsWith('**')) {
+            const strong = document.createElement('strong');
+            renderInline(strong, match[2], hits, wrap);
+            parent.appendChild(strong);
+        } else if (match[3] !== undefined) {
+            appendLink(parent, match[3], match[4], token, hits, wrap);
+        } else if (token.startsWith('[')) {
+            appendCitation(parent, Number(match[5]), hits, wrap);
+        } else if (token.startsWith('*')) {
+            const em = document.createElement('em');
+            renderInline(em, match[6], hits, wrap);
+            parent.appendChild(em);
+        } else {
+            const del = document.createElement('del');
+            renderInline(del, match[7], hits, wrap);
+            parent.appendChild(del);
+        }
+        last = match.index + token.length;
+    }
+    parent.appendChild(document.createTextNode(unescapeText(raw.slice(last))));
+}
+
+/** 链接只放行 http/https，其余协议原样显示；文字部分继续走行内渲染。 */
+function appendLink(parent, label, href, token, hits, wrap) {
+    if (!/^https?:\/\//i.test(href)) {
+        parent.appendChild(document.createTextNode(token));
+        return;
+    }
+    const link = document.createElement('a');
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    renderInline(link, label, hits, wrap);
+    parent.appendChild(link);
+}
+
+function appendCitation(parent, n, hits, wrap) {
+    if (!(n >= 1 && n <= hits.length)) {
+        parent.appendChild(document.createTextNode('[' + n + ']'));
+        return;
+    }
+    const cite = document.createElement('button');
+    cite.type = 'button';
+    cite.className = 'cite-ref';
+    cite.textContent = String(n);
+    cite.title = hits[n - 1].source;
+    cite.addEventListener('click', () => openCitation(wrap, n));
+    parent.appendChild(cite);
+}
+
+/** 列表项识别：返回 { ordered, indent, text }，不是列表项（或越过末尾）返回 null。 */
+function matchListItem(line) {
+    if (typeof line !== 'string') {
+        return null;
+    }
+    const match = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+    if (!match) {
+        return null;
+    }
+    return { ordered: /\d/.test(match[2]), indent: match[1].length, text: match[3] };
+}
+
+function isTableDivider(line) {
+    return typeof line === 'string' && line.indexOf('-') >= 0 && /^\s*\|?[\s:|-]+\|?\s*$/.test(line);
+}
+
+function appendTableRow(parent, rowText, tag, hits, wrap) {
+    const row = document.createElement('tr');
+    rowText.replace(/^\|/, '').replace(/\|$/, '').split('|').forEach((cellText) => {
+        const cell = document.createElement(tag);
+        renderInline(cell, cellText.trim(), hits, wrap);
+        row.appendChild(cell);
+    });
+    parent.appendChild(row);
+}
+
+/** 把回答渲染成富文本：段落、标题、有序/无序列表（支持缩进嵌套）、表格、代码块、引用、分割线。
+    streaming 为 true 时在末尾补一个打字光标，供流式输出过程中反复调用。 */
+function renderRichText(container, raw, hits, wrap, streaming) {
+    container.textContent = '';
+    const lines = String(raw || '').replace(/\r\n?/g, '\n').split('\n');
+    let paragraph = null;
+    let quote = null;
+    const lists = [];
+    let index = 0;
+    while (index < lines.length) {
+        const line = lines[index];
+        const trimmed = line.trim();
+        if (/^```/.test(trimmed)) {
+            paragraph = null;
+            quote = null;
+            lists.length = 0;
+            const codeLines = [];
+            index += 1;
+            while (index < lines.length && !/^```/.test(lines[index].trim())) {
+                codeLines.push(lines[index]);
+                index += 1;
+            }
+            const pre = document.createElement('pre');
+            const code = document.createElement('code');
+            code.textContent = codeLines.join('\n');
+            pre.appendChild(code);
+            container.appendChild(pre);
+            index += 1;
+            continue;
+        }
+        if (trimmed === '') {
+            paragraph = null;
+            quote = null;
+            // 列表遇到空行不急着结束：下一个非空行还是同类列表项就接着排（宽松列表）
+            let next = index + 1;
+            while (next < lines.length && lines[next].trim() === '') {
+                next += 1;
+            }
+            const upcoming = matchListItem(lines[next]);
+            if (lists.length > 0 && (!upcoming || upcoming.ordered !== lists[0].ordered)) {
+                lists.length = 0;
+            }
+            index += 1;
+            continue;
+        }
+        // “标题”下一行画 === 或 --- 是标题的另一种写法
+        if (paragraph && /^(-{3,}|={3,})$/.test(trimmed)) {
+            const heading = document.createElement('h4');
+            while (paragraph.firstChild) {
+                heading.appendChild(paragraph.firstChild);
+            }
+            paragraph.replaceWith(heading);
+            paragraph = null;
+            index += 1;
+            continue;
+        }
+        const heading = trimmed.match(/^(#{1,6})\s+(.*)$/);
+        if (heading) {
+            paragraph = null;
+            quote = null;
+            lists.length = 0;
+            const title = document.createElement('h4');
+            renderInline(title, heading[2], hits, wrap);
+            container.appendChild(title);
+            index += 1;
+            continue;
+        }
+        if (/^([-*_])(\s*\1){2,}$/.test(trimmed)) {
+            paragraph = null;
+            quote = null;
+            lists.length = 0;
+            container.appendChild(document.createElement('hr'));
+            index += 1;
+            continue;
+        }
+        if (trimmed.startsWith('|') && isTableDivider(lines[index + 1])) {
+            paragraph = null;
+            quote = null;
+            lists.length = 0;
+            const table = document.createElement('table');
+            table.className = 'md-table';
+            const head = document.createElement('thead');
+            appendTableRow(head, trimmed, 'th', hits, wrap);
+            const body = document.createElement('tbody');
+            index += 2;
+            while (index < lines.length && lines[index].trim().startsWith('|')) {
+                appendTableRow(body, lines[index].trim(), 'td', hits, wrap);
+                index += 1;
+            }
+            table.append(head, body);
+            const scroll = document.createElement('div');
+            scroll.className = 'md-table-wrap';
+            scroll.appendChild(table);
+            container.appendChild(scroll);
+            continue;
+        }
+        const item = matchListItem(line);
+        if (item) {
+            paragraph = null;
+            quote = null;
+            // 缩进变浅或编号方式变了就回到上一层
+            while (lists.length > 0 && (item.indent < lists[lists.length - 1].indent - 1
+                || item.ordered !== lists[lists.length - 1].ordered)) {
+                lists.pop();
+            }
+            const top = lists[lists.length - 1];
+            let target = null;
+            if (!top || item.indent > top.indent + 1) {
+                // 没有打开的列表，或比上一层深 2 格以上：新开一层，子列表挂在上一个列表项里
+                const list = document.createElement(item.ordered ? 'ol' : 'ul');
+                list.className = 'md-list';
+                (top ? top.item : container).appendChild(list);
+                lists.push({ list, ordered: item.ordered, indent: item.indent });
+                target = list;
+            } else {
+                target = top.list;
+            }
+            const li = document.createElement('li');
+            renderInline(li, item.text, hits, wrap);
+            target.appendChild(li);
+            lists[lists.length - 1].item = li;
+            index += 1;
+            continue;
+        }
+        if (trimmed.startsWith('>')) {
+            paragraph = null;
+            lists.length = 0;
+            if (!quote) {
+                quote = document.createElement('blockquote');
+                container.appendChild(quote);
+            }
+            const part = document.createElement('p');
+            renderInline(part, trimmed.replace(/^>\s?/, ''), hits, wrap);
+            quote.appendChild(part);
+            index += 1;
+            continue;
+        }
+        if (lists.length > 0) {
+            // 紧跟列表项的普通行并入该项（与 Markdown 的惰性续行一致）
+            const li = lists[lists.length - 1].item;
+            li.appendChild(document.createElement('br'));
+            renderInline(li, trimmed, hits, wrap);
+        } else {
+            quote = null;
+            if (!paragraph) {
+                paragraph = document.createElement('p');
+                container.appendChild(paragraph);
+            } else {
+                paragraph.appendChild(document.createElement('br'));
+            }
+            renderInline(paragraph, trimmed, hits, wrap);
+        }
+        index += 1;
+    }
+    if (streaming) {
+        // 打字光标跟在最后一个文字块末尾
+        let host = container;
+        while (host.lastElementChild && host.lastElementChild.matches('p, li, td, th, h4, blockquote')) {
+            host = host.lastElementChild;
+        }
+        const caret = document.createElement('span');
+        caret.className = 'typing-caret';
+        host.appendChild(caret);
+    }
+}
+
+function openCitation(wrap, n) {
+    const details = wrap.querySelector('.hits-toggle');
+    if (!details) {
+        return;
+    }
+    details.open = true;
+    const hit = wrap.querySelector('.hit[data-index="' + n + '"]');
+    if (hit) {
+        hit.open = true;
+        hit.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
 }
 
 /** 引用命中渲染：默认折叠成"N 条依据"，展开后每条资料可再展开正文。 */
@@ -496,23 +780,46 @@ function buildAskRequest(question) {
     return request;
 }
 
+/** 回答结束后的统一收尾：渲染正文与引用角标、依据列表，放开操作按钮。
+    未保存的回答（出错或中途停止）不给评分和收藏——服务端没有这条消息。 */
+function finishAnswer(wrap, result, saved) {
+    const textEl = wrap.querySelector('.msg-text');
+    textEl.classList.remove('typing');
+    textEl.classList.add('md');
+    textEl.setAttribute('aria-live', 'polite');
+    renderRichText(textEl, result.answer, result.hits || [], wrap, false);
+    renderHitsInto(wrap.querySelector('.hits'), result.hits || []);
+    wrap.classList.remove('is-streaming');
+    wrap.dataset.answer = result.answer || '';
+    if (!saved) {
+        wrap.classList.add('answer-unsaved');
+    }
+}
 
-async function askOnce(request, bubble) {
-    const textEl = bubble.querySelector('.msg-text');
+/** 回答落库后把服务端的消息 id 补到刚生成的气泡上：收藏与按消息反馈都依赖它。 */
+async function syncLastMessageId(wrap) {
+    const sessionId = currentSessionId;
+    try {
+        const messages = await api('/api/sessions/' + encodeURIComponent(sessionId) + '/messages');
+        const last = [...(messages || [])].reverse().find((item) => item.role === 'assistant');
+        if (!last || currentSessionId !== sessionId) {
+            return;
+        }
+        wrap.dataset.messageId = last.id;
+        const cached = cachedMessages.find((m) => m.role === 'assistant' && !m.messageId && m.text === wrap.dataset.answer);
+        if (cached) {
+            cached.messageId = last.id;
+        }
+    } catch (e) {
+        // 拿不到 id 不影响回答本身
+    }
+}
+
+async function askOnce(request, wrap) {
+    const textEl = wrap.querySelector('.msg-text');
     textEl.classList.add('typing');
     textEl.textContent = '检索并生成中…';
-    try {
-        const response = await api('/api/ask', { method: 'POST', body: request });
-        textEl.classList.remove('typing');
-        textEl.textContent = response.answer;
-        renderHitsInto(bubble.querySelector('.hits') || appendHitsContainer(bubble), response.hits);
-        bubble.closest('.msg').dataset.feedbackToken = response.feedbackToken || '';
-        scrollMessagesToBottom();
-        return response;
-    } catch (e) {
-        textEl.classList.remove('typing');
-        throw e;
-    }
+    return api('/api/ask', { method: 'POST', body: request });
 }
 
 function fetchAskStream(request, signal) {
@@ -525,17 +832,8 @@ function fetchAskStream(request, signal) {
     });
 }
 
-function appendHitsContainer(bubble) {
-    const hits = document.createElement('div');
-    hits.className = 'hits';
-    hits.hidden = true;
-    hits.setAttribute('aria-live', 'polite');
-    bubble.appendChild(hits);
-    return hits;
-}
-
 /** 手写 SSE 解析：fetch 不能用 EventSource（POST + Authorization 头只能走 fetch）。 */
-async function askStream(request, bubble, signal) {
+async function askStream(request, wrap, signal) {
     let response = await fetchAskStream(request, signal);
     if (response.status === 401 && await tryRefresh()) {
         response = await fetchAskStream(request, signal);
@@ -548,10 +846,9 @@ async function askStream(request, bubble, signal) {
         const err = await response.json().catch(() => ({}));
         throw new Error(err.message || '请求失败（' + response.status + '）');
     }
-    const textEl = bubble.querySelector('.msg-text');
+    const textEl = wrap.querySelector('.msg-text');
     textEl.classList.add('typing');
     textEl.textContent = '检索中…';
-    const hitsEl = appendHitsContainer(bubble);
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -560,14 +857,31 @@ async function askStream(request, bubble, signal) {
     let feedbackToken = null;
     let firstToken = false;
     let scrollQueued = false;
+    let renderQueued = false;
+    // 逐字渲染与跟随滚动都按帧合并，token 再密也只重排一次
     const queueScroll = () => {
         if (scrollQueued) {
             return;
         }
         scrollQueued = true;
         requestAnimationFrame(() => {
-            scrollMessagesToBottom();
+            scrollMessagesToBottom(false);
             scrollQueued = false;
+        });
+    };
+    const queueRender = () => {
+        if (renderQueued) {
+            return;
+        }
+        renderQueued = true;
+        requestAnimationFrame(() => {
+            renderQueued = false;
+            // 回答已结束（出错、停止或收尾完成）就不再重绘，免得把收尾后的内容覆盖回带光标的版本
+            if (!wrap.classList.contains('is-streaming')) {
+                return;
+            }
+            textEl.classList.add('md');
+            renderRichText(textEl, answer, hits, wrap, true);
         });
     };
     try {
@@ -592,23 +906,19 @@ async function askStream(request, bubble, signal) {
                 const data = dataLines.join('\n');
                 if (event === 'sources') {
                     hits = JSON.parse(data);
-                    renderHitsInto(hitsEl, hits);
-                    textEl.textContent = '生成中…';
-                    queueScroll();
-                } else if (event === 'token') {
+                    renderHitsInto(wrap.querySelector('.hits'), hits);
                     if (!firstToken) {
-                        firstToken = true;
-                        textEl.classList.remove('typing');
-                        textEl.textContent = '';
+                        textEl.textContent = '生成中…';
                     }
+                } else if (event === 'token') {
+                    firstToken = true;
                     answer += data;
-                    textEl.appendChild(document.createTextNode(data));
+                    queueRender();
                     queueScroll();
                 } else if (event === 'final') {
                     firstToken = true;
                     answer = data;
-                    textEl.classList.remove('typing');
-                    textEl.textContent = data;
+                    queueRender();
                     queueScroll();
                 } else if (event === 'feedback') {
                     feedbackToken = data;
@@ -620,9 +930,9 @@ async function askStream(request, bubble, signal) {
     } catch (e) {
         if (e.name === 'AbortError') {
             reader.cancel().catch(() => {});
-            textEl.classList.remove('typing');
-            textEl.classList.add('state-stopped');
             if (!firstToken) {
+                textEl.classList.remove('typing');
+                textEl.classList.add('state-stopped');
                 textEl.textContent = '已停止生成';
             }
             return { answer, hits, feedbackToken, stopped: true };
